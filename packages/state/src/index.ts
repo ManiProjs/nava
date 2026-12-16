@@ -270,7 +270,7 @@ export function createAppStore(deps: Deps) {
       };
       try {
         const out = await syncWithServer({
-          remote, localPlaylists: get().playlists, localFavorites: get().favorites,
+          remote, username: get().credentials!.username, localPlaylists: get().playlists, localFavorites: get().favorites,
           state: decodeSyncState(await deps.storage.get(Keys.syncState)), isLocalId,
         });
         set({ playlists: out.playlists, favorites: out.favorites, lastSync: { at: now(), errors: out.errors, pushed: out.pushed, pulled: out.pulled } });

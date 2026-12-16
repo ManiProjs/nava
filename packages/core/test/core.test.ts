@@ -63,7 +63,7 @@ function fakeRemote(playlists: Record<string, string[]>, starred: string[] = [])
 
 test("sync: pushes new local playlist, pulls new server playlist, keeps local-only tracks", async () => {
   const f = fakeRemote({ Server: ["s1"] });
-  const out = await syncWithServer({ remote: f.r, localPlaylists: { Mine: ["m1", "local:1"] }, localFavorites: new Set(), state: emptySyncState(), isLocalId: (i) => i.startsWith("local:") });
+  const out = await syncWithServer({ remote: f.r, username: "me", localPlaylists: { Mine: ["m1", "local:1"] }, localFavorites: new Set(), state: emptySyncState(), isLocalId: (i) => i.startsWith("local:") });
   expect(f.calls).toContain("create:Mine");
   expect(f.playlists.Mine).toEqual(["m1"]);
   expect(out.playlists.Server).toEqual(["s1"]);
@@ -75,8 +75,26 @@ test("sync: server deletion honoured when local untouched; failure isolated", as
   const f = fakeRemote({ bad: ["x"], Keep: ["k"] });
   let state = emptySyncState();
   state.playlistSnapshot = { Gone: ["g"], Keep: ["k"] };
-  const out = await syncWithServer({ remote: f.r, localPlaylists: { Gone: ["g"], Keep: ["k"] }, localFavorites: new Set(), state, isLocalId: () => false });
+  const out = await syncWithServer({ remote: f.r, username: "me", localPlaylists: { Gone: ["g"], Keep: ["k"] }, localFavorites: new Set(), state, isLocalId: () => false });
   expect(out.playlists.Gone).toBeUndefined();
   expect(out.playlists.Keep).toEqual(["k"]);
   expect(out.errors.some((e) => e.includes("bad"))).toBe(true);
+});
+
+test("sync: other users' playlists are never read, changed or deleted", async () => {
+  const theirs: Record<string, string[]> = { Road: ["t1"], Shared: ["t2"] };
+  const f = fakeRemote(theirs);
+  f.r.listPlaylists = async () => Object.keys(theirs).map((n) => ({ id: "id-" + n, name: n, owner: "someone-else" }));
+  const state = emptySyncState();
+  state.playlistSnapshot = { Shared: ["t2"] }; // the old code would have deleted this one on the server
+  const out = await syncWithServer({ remote: f.r, username: "Me", localPlaylists: { Road: ["m1"] }, localFavorites: new Set(), state, isLocalId: () => false, syncFavorites: false });
+  expect(f.calls).toEqual(["create:Road"]); // my own playlist of the same name, not a rewrite of theirs
+  expect(out.playlists).toEqual({ Road: ["m1"] });
+});
+
+test("sync: ownership matches the username regardless of case", async () => {
+  const f = fakeRemote({ Mine: ["s1"] });
+  f.r.listPlaylists = async () => [{ id: "id-Mine", name: "Mine", owner: "ME" }];
+  const out = await syncWithServer({ remote: f.r, username: "me", localPlaylists: {}, localFavorites: new Set(), state: emptySyncState(), isLocalId: () => false, syncFavorites: false });
+  expect(out.playlists.Mine).toEqual(["s1"]);
 });

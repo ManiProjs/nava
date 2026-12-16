@@ -54,7 +54,7 @@ export function planFavoriteSync(p: {
 
 /** Full playlist + favorites sync. One failing playlist never aborts the others. */
 export async function syncWithServer(o: {
-  remote: SyncRemote; localPlaylists: Record<string, string[]>; localFavorites: Set<string>;
+  remote: SyncRemote; /** The signed-in account; only its playlists take part. */ username: string; localPlaylists: Record<string, string[]>; localFavorites: Set<string>;
   state: SyncState; isLocalId: (id: string) => boolean; syncPlaylists?: boolean; syncFavorites?: boolean;
 }): Promise<SyncOutcome> {
   const errors: string[] = [];
@@ -65,7 +65,9 @@ export async function syncWithServer(o: {
 
   if (o.syncPlaylists ?? true) {
     const byName = new Map<string, ServerPlaylist>();
-    for (const p of await o.remote.listPlaylists()) if (!byName.has(p.name)) byName.set(p.name, p);
+    // Playlists shared by other accounts are left alone: an admin account could otherwise rewrite or delete them.
+    const me = o.username.toLowerCase();
+    for (const p of await o.remote.listPlaylists()) if ((p.owner == null || p.owner.toLowerCase() === me) && !byName.has(p.name)) byName.set(p.name, p);
     const serverTracks = new Map<string, string[]>();
     const failed = new Set<string>();
     const pending = [...byName.values()];
