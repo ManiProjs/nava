@@ -56,9 +56,6 @@ export function filterTracks(tracks: MusicTrack[], q: string, limit = 200): Musi
 }
 
 // Ported from the Flutter app (lib/src/home_data.dart).
-export const greeting = (hour: number): string =>
-  hour >= 5 && hour < 12 ? "Good morning." : hour >= 12 && hour < 17 ? "Good afternoon." : hour >= 17 && hour < 21 ? "Good evening." : "Good night.";
-
 export function mostPlayedAlbums(history: ListeningEvent[], tracks: MusicTrack[], limit = 10) {
   const byId = new Map(tracks.map((t) => [t.id, t]));
   const m = new Map<string, { album: string; artist: string; count: number; track: MusicTrack }>();
@@ -67,19 +64,6 @@ export function mostPlayedAlbums(history: ListeningEvent[], tracks: MusicTrack[]
     if (!track) continue;
     const k = `${e.album}::${e.artist}`;
     m.set(k, { album: e.album, artist: e.artist, count: (m.get(k)?.count ?? 0) + 1, track });
-  }
-  return [...m.values()].sort((a, b) => b.count - a.count).slice(0, limit);
-}
-
-export function mostPlayedArtists(history: ListeningEvent[], tracks: MusicTrack[], limit = 5) {
-  const byId = new Map(tracks.map((t) => [t.id, t]));
-  const m = new Map<string, { artist: string; count: number; track: MusicTrack }>();
-  for (const e of history) {
-    const track = byId.get(e.id);
-    if (!track) continue;
-    const k = e.artist.toLowerCase();
-    const prev = m.get(k);
-    m.set(k, { artist: e.artist, count: (prev?.count ?? 0) + 1, track: prev?.track ?? track });
   }
   return [...m.values()].sort((a, b) => b.count - a.count).slice(0, limit);
 }
@@ -103,4 +87,81 @@ export function smartPlaylists(history: ListeningEvent[], library: MusicTrack[],
     { id: "forgotten-favorites", title: "Forgotten favorites", description: "Favorites you have not played in 30 days", tracks: forgotten },
     { id: "short-and-sweet", title: "Short & sweet", description: "Tracks under three minutes", tracks: library.filter((t) => t.duration > 0 && t.duration <= 180) },
   ].filter((l) => l.tracks.length);
+}
+
+const DAY = 86_400_000;
+const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
+
+/** One true thing from this device's history about a song in the running order. */
+export function trackNote(track: { id: string; artist: string }, history: ListeningEvent[], favorites: Set<string>, now = Date.now()): string {
+  const plays = history.filter((e) => e.id === track.id);
+  const favorite = favorites.has(track.id);
+  const say = (fact: string) => (favorite ? `Favorite, ${fact.charAt(0).toLowerCase()}${fact.slice(1)}` : fact);
+  if (!plays.length) {
+    const artist = track.artist.toLowerCase();
+    return !favorite && history.some((e) => e.artist.toLowerCase() === artist) ? "New to you from an artist you play" : say("Never played");
+  }
+  const last = new Date(Math.max(...plays.map((e) => e.playedAt)));
+  if (now - last.getTime() > 30 * DAY) {
+    const year = last.getFullYear() === new Date(now).getFullYear() ? "" : ` ${last.getFullYear()}`;
+    return say(`Not heard since ${last.toLocaleString("en-US", { month: "long" })}${year}`);
+  }
+  const hour = new Date(now).getHours();
+  const around = plays.filter((e) => { const d = Math.abs(new Date(e.playedAt).getHours() - hour); return Math.min(d, 24 - d) <= 2; });
+  if (around.length >= 2 && !favorite) return "You play this around now";
+  return say(`Played ${times(plays.length)}`);
+}
+
+/** Clock time (epoch ms) each upcoming song starts, given what is left of the current one. */
+export function startTimes(now: number, remainingMs: number, upcoming: { duration: number }[]): number[] {
+  let at = now + Math.max(0, remainingMs);
+  return upcoming.map((t) => { const start = at; at += t.duration * 1000; return start; });
+}
+
+/** What Home suggests beyond the picks: unplayed albums by artists you play, songs you have let slip, and albums never opened. */
+export function discover(library: MusicTrack[], history: ListeningEvent[], favorites: Set<string>, now = Date.now(), limit = 12) {
+  const plays = new Map<string, { count: number; last: number }>(); const artists = new Map<string, number>();
+  for (const e of history) {
+    const p = plays.get(e.id) ?? { count: 0, last: 0 };
+    plays.set(e.id, { count: p.count + 1, last: Math.max(p.last, e.playedAt) });
+    artists.set(e.artist.toLowerCase(), (artists.get(e.artist.toLowerCase()) ?? 0) + 1);
+  }
+  for (const t of library) if (favorites.has(t.id)) artists.set(t.artist.toLowerCase(), (artists.get(t.artist.toLowerCase()) ?? 0) + 3);
+  const weight = (g: AlbumGroup) => artists.get(g.artist.toLowerCase()) ?? 0;
+  const untouched = groupAlbums(library).filter((g) => g.tracks.every((t) => !plays.has(t.id) && !favorites.has(t.id)));
+  const fromArtists = untouched.filter((g) => weight(g) > 0).sort((a, b) => weight(b) - weight(a)).slice(0, limit);
+  const again = library.filter((t) => { const p = plays.get(t.id); return p && now - p.last > 30 * 86_400_000; })
+    .sort((a, b) => plays.get(b.id)!.count - plays.get(a.id)!.count).slice(0, limit);
+  const unplayed = untouched.filter((g) => weight(g) === 0).slice(0, limit);
+  // Songs not yet heard come first, so a row leads with something new.
+  const fresh = (list: MusicTrack[]) => [...list].sort((a, b) => Number(plays.has(a.id)) - Number(plays.has(b.id)));
+  const group = (key: (t: MusicTrack) => string) => {
+    const m = new Map<string, MusicTrack[]>();
+    for (const t of library) { const k = key(t).toLowerCase(); if (k) m.set(k, [...(m.get(k) ?? []), t]); }
+    return m;
+  };
+  const byArtist = group((t) => t.artist);
+  const played = new Map<string, number>();
+  for (const e of history) played.set(e.artist.toLowerCase(), (played.get(e.artist.toLowerCase()) ?? 0) + 1);
+  const because = [...played].sort((a, b) => b[1] - a[1]).flatMap(([name]) => {
+    const tracks = (byArtist.get(name) ?? []).filter((t) => !plays.has(t.id)).slice(0, limit);
+    return tracks.length > 1 ? [{ artist: tracks[0]!.artist, tracks }] : [];
+  }).slice(0, 2);
+  const genreWeight = new Map<string, number>();
+  for (const t of library) genreWeight.set(t.genre.toLowerCase(), (genreWeight.get(t.genre.toLowerCase()) ?? 0) + (plays.get(t.id)?.count ?? 0) * 10 + (favorites.has(t.id) ? 5 : 0) + 0.01);
+  const genres = [...group((t) => t.genre)].sort((a, b) => genreWeight.get(b[0])! - genreWeight.get(a[0])!).slice(0, 2)
+    .map(([, list]) => ({ genre: list[0]!.genre, tracks: fresh(list).slice(0, limit) }));
+  const hour = (ms: number) => new Date(ms).getHours();
+  const near = new Map<string, number>();
+  for (const e of history) { const gap = Math.abs(hour(e.playedAt) - hour(now)); if (Math.min(gap, 24 - gap) <= 2) near.set(e.id, (near.get(e.id) ?? 0) + 1); }
+  const aroundNow = library.filter((t) => (near.get(t.id) ?? 0) >= 2).sort((a, b) => near.get(b.id)! - near.get(a.id)!).slice(0, limit);
+  const neglected = library.filter((t) => favorites.has(t.id) && now - (plays.get(t.id)?.last ?? 0) > 7 * 86_400_000).slice(0, limit);
+  const newArtists = [...byArtist].filter(([name]) => !artists.has(name)).map(([, list]) => list[0]!).slice(0, limit);
+  return { fromArtists, again, unplayed, because, genres, aroundNow, favorites: neglected, newArtists };
+}
+
+/** The order an album is meant to be heard in; songs without a number go last, by title. */
+export function inAlbumOrder(tracks: MusicTrack[]): MusicTrack[] {
+  const number = (t: MusicTrack) => (t.track ? (t.disc || 1) * 10_000 + t.track : Number.MAX_SAFE_INTEGER);
+  return [...tracks].sort((a, b) => number(a) - number(b) || a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
 }

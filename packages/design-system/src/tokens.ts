@@ -68,7 +68,7 @@ export const layout = {
   desktopBreakpoint: 900,
 } as const;
 
-export const tabs = ["home", "search", "library", "playlists", "favorites", "stats"] as const;
+export const tabs = ["home", "search", "flow", "library", "playlists", "favorites", "stats"] as const;
 export type TabName = (typeof tabs)[number];
 
 export const withAlpha = (hex: string, alpha: number): string => {

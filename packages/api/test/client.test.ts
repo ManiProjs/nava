@@ -78,3 +78,18 @@ test("play queue save/get use Subsonic params and parse changedBy", async () => 
   await c.savePlayQueue([], "x", 0); expect(seen).toHaveLength(2);
   expect(await new NavidromeClient(creds, { fetch: async () => ok({}) }).getPlayQueue()).toBeNull();
 });
+
+test("getArtists lists every artist with the id of their picture", async () => {
+  const c = new NavidromeClient(creds, { fetch: async () => ok({ artists: { index: [
+    { name: "A", artist: [{ id: "1", name: "Aurora Vale", coverArt: "ar-1" }] },
+    { name: "K", artist: [{ id: "2", name: "Kilo Mango" }] },
+  ] } }) });
+  expect(await c.getArtists()).toEqual([{ id: "1", name: "Aurora Vale", coverArt: "ar-1" }, { id: "2", name: "Kilo Mango", coverArt: null }]);
+});
+
+test("songs keep their disc and track numbers", async () => {
+  const c = new NavidromeClient(creds, { fetch: async () => ok({ searchResult3: { song: [{ id: "s", title: "t", track: 3, discNumber: 2 }, { id: "u", title: "v" }] } }) });
+  const [a, b] = await c.searchTracks("t");
+  expect([a!.disc, a!.track]).toEqual([2, 3]);
+  expect([b!.disc, b!.track]).toEqual([null, null]);
+});

@@ -10,7 +10,7 @@ const SHORTCUTS: [string, string][] = [["Space", "Play / pause"], ["← / →", 
 
 function Section({ title }: { title: string }) {
   const { c } = useTheme();
-  return <Text accessibilityRole="header" style={{ marginTop: 17, marginBottom: 5, fontFamily: fonts.bold, fontSize: 10, letterSpacing: 1.3, color: c.lime }}>{title}</Text>;
+  return <Text accessibilityRole="header" style={{ marginTop: 17, marginBottom: 5, fontFamily: fonts.bold, fontSize: 15, color: c.text }}>{title}</Text>;
 }
 
 /** Flutter `ListTile`: title and subtitle with a trailing control. */
@@ -39,15 +39,15 @@ export function Settings() {
   const themeName = { dark: "Dark", amoled: "AMOLED black", light: "Light" }[theme];
 
   return (
-    <TitledBody title="Settings" sub="Make Nava feel right." onClose={nav.close}>
-      <Section title="APPEARANCE" />
+    <TitledBody title="Settings" onClose={nav.close}>
+      <Section title="Appearance" />
       <Row title="Theme" sub={themeName}>
         <Select<ThemeName> label="Theme" value={theme} options={[{ value: "dark", label: "Dark" }, { value: "amoled", label: "AMOLED" }, { value: "light", label: "Light" }]} onChange={(v) => void a.setTheme(v)} />
       </Row>
-      <Section title="PERFORMANCE" />
-      <Row title="Reduce animations" sub="Use fewer entrance animations for a snappier feel."><Toggle label="Reduce animations" value={motion} onChange={(v) => void a.setReduceMotion(v)} /></Row>
+      <Section title="Performance" />
+      <Row title="Reduce animations" sub="Turn off motion in Nava."><Toggle label="Reduce animations" value={motion} onChange={(v) => void a.setReduceMotion(v)} /></Row>
 
-      <Section title="PLAYBACK" />
+      <Section title="Playback" />
       <Row title="Playback speed" sub={`Currently ${pb.speed}×`}>
         <Select label="Playback speed" value={pb.speed} options={[0.75, 1, 1.25, 1.5, 2].map((v) => ({ value: v, label: `${v}×` }))} onChange={(v) => void a.setPlayback({ speed: v })} />
       </Row>
@@ -64,7 +64,7 @@ export function Settings() {
       ) : null}
       <Row title="Play next track automatically" sub="Continue through the queue when a track ends."><Toggle label="Play next track automatically" value={pb.autoAdvance} onChange={(v) => void a.setPlayback({ autoAdvance: v })} /></Row>
 
-      <Section title="LIBRARY" />
+      <Section title="Library" />
       {svc.localMusic ? (
         <View>
           <Row title="Music folders" sub={`${tracks.length} tracks from ${folders.length} folder${folders.length === 1 ? "" : "s"}${scan.running ? ` · scanning ${scan.done}/${scan.total || "…"}` : ""}`}>
@@ -81,7 +81,7 @@ export function Settings() {
 
       {offline ? (
         <>
-          <Section title="DOWNLOADS" />
+          <Section title="Downloads" />
           <Row title={offline.count ? "Downloaded music" : "No downloads yet"} sub={`${offline.count} tracks · ${fmtBytes(offline.totalBytes)} on this device`} />
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {client ? <Chip icon="download" label="Download favorites" onPress={() => { const all = a.trackIndex(); void offline.downloadAll([...favorites].flatMap((id) => (all.get(id) && !id.startsWith("local:") && !offline.has(id) ? [all.get(id)!] : [])), client); }} /> : null}
@@ -91,7 +91,7 @@ export function Settings() {
         </>
       ) : null}
 
-      <Section title="SERVER SYNC" />
+      <Section title="Server sync" />
       <Row title="Sync playlists and favorites" sub="Keep them matched with your Navidrome server."><Toggle label="Sync playlists and favorites" value={sync} onChange={(v) => void a.setSyncEnabled(v)} /></Row>
       {sync ? <Row title="Sync now" sub={last ? (last.errors.length ? last.errors.join("; ") : `Synced · ${last.pushed} pushed, ${last.pulled} pulled`) : undefined}><Button title="Sync now" variant="outlined" loading={syncing} onPress={async () => { setSyncing(true); await a.sync(); setSyncing(false); }} /></Row> : null}
       <Row title="Scrobble listens" sub="Report plays to your server."><Toggle label="Scrobble listens" value={scrobble} onChange={(v) => void a.setScrobbleEnabled(v)} /></Row>
@@ -100,12 +100,12 @@ export function Settings() {
 
       {platform === "web" || platform === "desktop" ? (
         <>
-          <Section title="KEYBOARD" />
+          <Section title="Keyboard" />
           {SHORTCUTS.map(([k, d]) => <View key={k} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 }}><Text variant="caption" style={{ color: c.lime }}>{k}</Text><Text variant="caption">{d}</Text></View>)}
         </>
       ) : null}
 
-      <Section title="PERSONAL TASTE" />
+      <Section title="Personal taste" />
       <Row title="Nava Flow" sub={`${Object.keys(fs.trackFeedback).length} rated tracks · ${fs.excluded.length + fs.hidden.length} hidden · ${artists.length} artists with feedback`} />
       {artists.map(([k, v]) => <Row key={k} title={k} sub={v <= -2 ? "Never" : v < 0 ? "Less" : "More"}><Chip label="Reset" onPress={() => void flow.setArtistFeedback(k, 0)} /></Row>)}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

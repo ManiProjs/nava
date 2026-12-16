@@ -54,9 +54,11 @@ export class FlowSession {
   /** First picks for the Flow page, without starting a session. */
   preview(limit = 5) { return this.batch([], limit); }
 
-  async start(): Promise<boolean> {
+  /** `shown` are picks already on screen: they play first, so what was listed is what you get. */
+  async start(shown: MusicTrack[] = []): Promise<boolean> {
     this.set({ ...this.state, playedIds: [], resume: null });
-    const picks = this.batch([], this.queueSize);
+    const rest = this.batch(shown.map((t) => t.id), Math.max(0, this.queueSize - shown.length));
+    const picks = [...shown, ...rest];
     if (!picks.length) return false;
     this.set({ ...this.state, active: true });
     await this.player.playQueue(picks, 0);

@@ -74,3 +74,13 @@ test("preview lists first picks without starting a session or playing", () => {
   expect(flow.state.active).toBe(false);
   expect(player.state.track).toBeNull();
 });
+
+test("start plays the picks that were on screen first, then fills the queue without repeating them", async () => {
+  const { player, flow } = mk();
+  const shown = [lib[9]!, lib[2]!, lib[17]!];
+  expect(await flow.start(shown)).toBe(true);
+  const ids = player.state.queue.tracks.map((t) => t.id);
+  expect(ids.slice(0, 3)).toEqual(shown.map((t) => t.id));
+  expect(ids.length).toBe(10);
+  expect(new Set(ids).size).toBe(10);
+});

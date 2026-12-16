@@ -3,11 +3,11 @@
 _Last updated 2026-12-16. The Flutter app is untouched and still builds from `lib/`. Nothing is committed._
 
 ## Honest summary
-All shared logic and UI for the Flutter feature set is written, and the UI now follows the Flutter app's layout. **Verified:** 87 automated tests, strict `tsc` (web and mobile), a 33-check browser e2e at 1280×800 and 390×844 against a mock Navidrome with screenshots compared to the Flutter build, web export, Android and iOS Hermes bundle exports. **Not verified:** anything running on an iOS/Android device or emulator (none is installed here), so the native tab bar, controls, sheets and alerts have never been seen; Windows, Linux, a signed release build, the macOS folder dialog and media keys, real Navidrome servers, and `expo-audio` at runtime. See 02-PARITY-CHECKLIST.md for per-feature status.
+All shared logic and UI for the Flutter feature set is written, and the UI now follows the Flutter app's layout. **Verified:** 99 automated tests, strict `tsc` (web and mobile), a 50-check browser e2e at 1280×800 and 390×844 against a mock Navidrome with screenshots compared to the Flutter build, web export, Android and iOS Hermes bundle exports. **Not verified:** anything running on an iOS/Android device or emulator (none is installed here), so the native tab bar, controls, sheets and alerts have never been seen; Windows, Linux, a signed release build, the macOS folder dialog and media keys, real Navidrome servers, and `expo-audio` at runtime. See 02-PARITY-CHECKLIST.md for per-feature status.
 
 ## Decisions
 - Bun workspaces (hoisted linker; Metro needs a flat `node_modules`). One universal UI package `@nava/app` for Expo mobile, Expo Web and Tauri.
-- **No redesign yet:** layout, copy and hierarchy follow the Flutter app. Icons stay Nava's own SVG set (no Material glyphs).
+- **Redesign (branch `redesign`):** Home leads with recommendations; see `docs/superpowers/specs/2026-12-16-redesign-design.md`. Before it, layout followed the Flutter app. Icons stay Nava's own SVG set (no Material glyphs).
 - **Native elements in the Expo app:** platform tab bar (`NativeTabs`, Nava icons as template PNGs), switch/button/slider/picker from `@expo/ui` (`controls.native.tsx`), iOS page-sheet modals, system alert for destructive confirmation. Web and desktop draw the Flutter-style controls.
 - Kept although Flutter lacks them: "Browse your library" (albums/artists) under the Library shelves, move up/down instead of drag-to-reorder, queue/Flow actions in the track menu.
 - Storage: expo-sqlite + SecureStore (mobile), IndexedDB (web/desktop) + OS keychain via Rust (desktop). AsyncStorage was removed (its v3 native module is missing in Expo Go — the reported error).

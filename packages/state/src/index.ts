@@ -20,6 +20,8 @@ export interface AppState {
   deviceName: string;
   deviceTag: string;
   dismissedTracks: string[];
+  /** Recent searches, newest first. Stays on this device. */
+  searches: string[];
   ready: boolean;
   theme: ThemeName;
   reduceMotion: boolean;
@@ -48,6 +50,9 @@ export interface AppActions {
   duplicatePlaylist(name: string): Promise<string | null>;
   addToPlaylist(name: string, ids: string[]): Promise<void>;
   dismissTrack(id: string): Promise<void>;
+  addSearch(q: string): Promise<void>;
+  removeSearch(q: string): Promise<void>;
+  clearSearches(): Promise<void>;
   /** Every track Nava knows about (server cache, local, downloaded) keyed by id. */
   trackIndex(): Map<string, MusicTrack>;
   /** What the Library shows right now (honours local/server source and offline mode). */
@@ -78,6 +83,7 @@ export interface Deps { offline?: OfflineStore; localMusic?: LocalMusicBackend; 
 
 const parse = <T,>(raw: string | null, fallback: T): T => { try { return raw ? (JSON.parse(raw) as T) : fallback; } catch { return fallback; } };
 const MAX_HISTORY = 5000;
+const MAX_SEARCHES = 12;
 
 export function createAppStore(deps: Deps) {
   const now = deps.now ?? Date.now;
@@ -91,7 +97,7 @@ export function createAppStore(deps: Deps) {
 
   return createStore<AppStore>()((set, get) => ({
     offlineMode: false, guest: false, localFolders: [], localTracks: [], showLocal: false, localScan: { running: false, done: 0, total: 0, errors: [] },
-    playback: defaultPlayback, deviceName: deps.defaultDeviceName ?? "Device", deviceTag: "0000", dismissedTracks: [],
+    playback: defaultPlayback, deviceName: deps.defaultDeviceName ?? "Device", deviceTag: "0000", dismissedTracks: [], searches: [],
     ready: false, theme: "dark", reduceMotion: false, credentials: null, connection: "unknown", connectionError: null,
     library: [], libraryLoading: false, favorites: new Set(), playlists: {}, history: [],
     scrobbleEnabled: true, syncEnabled: false, lastSync: null,
@@ -113,6 +119,7 @@ export function createAppStore(deps: Deps) {
         favorites: new Set(parse<string[]>(await s.get(Keys.favorites), [])),
         playlists: parse(await s.get(Keys.playlists), {}),
         history: parse(await s.get(Keys.history), []),
+        searches: parse(await s.get(Keys.searchHistory), []),
         scrobbleEnabled: parse(await s.get(Keys.scrobbleEnabled), true),
         syncEnabled: parse(await s.get(Keys.syncEnabled), false),
         deviceName, deviceTag: tag, guest: parse(await s.get("nava.guest"), false),
@@ -232,6 +239,15 @@ export function createAppStore(deps: Deps) {
       set({ playlists: next }); await save(Keys.playlists, next);
     },
     async dismissTrack(id) { const d = [...new Set([...get().dismissedTracks, id])]; set({ dismissedTracks: d }); await save(Keys.recommendationDismissed, d); },
+
+    async addSearch(query) {
+      const q = query.trim();
+      if (!q) return;
+      const searches = [q, ...get().searches.filter((s) => s.toLowerCase() !== q.toLowerCase())].slice(0, MAX_SEARCHES);
+      set({ searches }); await save(Keys.searchHistory, searches);
+    },
+    async removeSearch(q) { const searches = get().searches.filter((s) => s !== q); set({ searches }); await save(Keys.searchHistory, searches); },
+    async clearSearches() { set({ searches: [] }); await save(Keys.searchHistory, []); },
 
     async setTheme(theme) { set({ theme }); await save(Keys.theme, theme); },
     async setReduceMotion(v) { set({ reduceMotion: v }); await save(Keys.reduceMotion, v); },

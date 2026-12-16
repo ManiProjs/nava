@@ -15,7 +15,7 @@
     "@nava/shared": "workspace:*",
     "@tauri-apps/api": "^2.0.0",
     "@tauri-apps/plugin-http": "^2.0.0",
-    "react-native-svg": "^15.16.2",
+    "react-native-svg": "15.16.0",
     "@tauri-apps/plugin-dialog": "^2.0.0"
   }
 }

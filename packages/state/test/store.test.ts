@@ -85,3 +85,19 @@ test("library cache survives restart so the app browses offline", async () => {
   expect(b.store.getState().library.map((t) => t.id)).toEqual(["s1"]);
   expect(b.store.getState().connection).toBe("offline");
 });
+
+test("search history: newest first, no duplicates, capped, removable, and survives a restart", async () => {
+  const { store, storage } = setup(() => ok({}));
+  const a = store.getState();
+  await a.addSearch("  ember "); await a.addSearch("halcyon"); await a.addSearch("EMBER"); await a.addSearch("   ");
+  expect(store.getState().searches).toEqual(["EMBER", "halcyon"]);
+  await a.removeSearch("halcyon");
+  expect(store.getState().searches).toEqual(["EMBER"]);
+  for (let i = 0; i < 20; i++) await a.addSearch(`q${i}`);
+  expect(store.getState().searches.length).toBe(12);
+  const again = createAppStore({ storage });
+  await again.getState().hydrate();
+  expect(again.getState().searches[0]).toBe("q19");
+  await again.getState().clearSearches();
+  expect(again.getState().searches).toEqual([]);
+});

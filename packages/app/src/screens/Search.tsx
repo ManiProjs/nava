@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
-import { EmptyState, Field, Text, useTheme, type TextInputHandle } from "@nava/design-system";
+import { ActivityIndicator, Pressable, View } from "react-native";
+import { Button, EmptyState, Field, IconButton, Text, fonts, useTheme, type TextInputHandle } from "@nava/design-system";
 import type { MusicTrack } from "@nava/shared";
-import { useApp } from "../runtime";
+import { useApp, useAppActions } from "../runtime";
 import { filterTracks } from "../library";
 import { useNav } from "../nav";
 import { PageTitle, TrackList } from "./common";
@@ -17,6 +17,8 @@ export function Search() {
   const [searching, setSearching] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const input = useRef<TextInputHandle>(null);
+  const searches = useApp((s) => s.searches); const actions = useAppActions();
+  const remember = () => void actions.addSearch(q);
   useEffect(() => { if (focusSearch) input.current?.focus(); }, [focusSearch]);
   useEffect(() => {
     const query = q.trim();
@@ -37,14 +39,35 @@ export function Search() {
   }, [q, client, libraryTracks, offlineMode, showLocal, lib, loc]);
 
   return (
-    <TrackList tracks={searching ? [] : results}
+    <TrackList tracks={searching ? [] : results} onPlay={remember}
       header={<View style={{ gap: 22, marginBottom: 20 }}>
-        <PageTitle sub="Search your tracks, artists, and albums.">Find your music</PageTitle>
-        <Field ref={input} label="Search your library" value={q} onChangeText={setQ} returnKeyType="search" placeholder="Search your library" clearButtonMode="while-editing" />
+        <PageTitle>Search</PageTitle>
+        <Field ref={input} label="Search your library" value={q} onChangeText={setQ} returnKeyType="search" onSubmitEditing={remember} placeholder="Search your library" clearButtonMode="while-editing" />
         {note ? <Text variant="caption">{note}</Text> : null}
       </View>}
       empty={searching ? <ActivityIndicator color={c.lime} style={{ padding: 24 }} />
-        : !q.trim() ? <EmptyState title="Start typing to search" body={client ? "Search your Navidrome library." : "Search your imported local music."} />
+        : !q.trim() ? (searches.length ? <Recent searches={searches} onPick={(s) => { setQ(s); void actions.addSearch(s); }} />
+          : <EmptyState title="Start typing to search" body={client ? "Search your Navidrome library." : "Search your imported local music."} />)
         : <EmptyState title="No results found" body="Try a different search." />} />
+  );
+}
+
+function Recent({ searches, onPick }: { searches: string[]; onPick: (q: string) => void }) {
+  const { c } = useTheme(); const actions = useAppActions();
+  return (
+    <View>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <Text accessibilityRole="header" style={{ flex: 1, fontFamily: fonts.bold, fontSize: 15 }}>Recent searches</Text>
+        <Button title="Clear all" variant="text" onPress={() => void actions.clearSearches()} />
+      </View>
+      {searches.map((s) => (
+        <View key={s} style={{ flexDirection: "row", alignItems: "center", borderTopWidth: 1, borderTopColor: c.border }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Search again for ${s}`} onPress={() => onPick(s)} style={{ flex: 1, paddingVertical: 13 }}>
+            <Text numberOfLines={1} style={{ fontSize: 14 }}>{s}</Text>
+          </Pressable>
+          <IconButton icon="close" size={18} color={c.muted} label={`Remove ${s} from recent searches`} onPress={() => void actions.removeSearch(s)} />
+        </View>
+      ))}
+    </View>
   );
 }

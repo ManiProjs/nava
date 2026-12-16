@@ -54,5 +54,5 @@ export const Keys = {
   recommendationDismissed: "nava.recommendations.dismissed", handoffSeen: "nava.handoff.seen", deviceName: "nava.device.name", deviceTag: "nava.device.tag",
   scrobbleEnabled: "nava.scrobble.enabled", scrobbleQueue: "nava.scrobble.pending.v1",
   offlineIndex: "nava.offline.index.v1", tasteProfile: "nava.taste-profile.v1",
-  flowPreferences: "nava.flow.preferences.v1", flowSession: "nava.flow.session.v1",
+  searchHistory: "nava.search.history.v1", flowPreferences: "nava.flow.preferences.v1", flowSession: "nava.flow.session.v1",
 } as const;

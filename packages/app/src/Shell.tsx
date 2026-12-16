@@ -1,9 +1,10 @@
 import React from "react";
-import { Pressable, View } from "react-native";
-import { Button, Icon, IconButton, Text, Wordmark, fonts, layout, useTheme, type IconName, type TabName } from "@nava/design-system";
-import { useApp, useHandoff, usePlatform, usePlayerState } from "./runtime";
+import { Animated, Pressable, View } from "react-native";
+import { Button, Icon, IconButton, Text, Wordmark, fonts, layout, motion, useAppear, useTheme, type IconName, type TabName } from "@nava/design-system";
+import { useApp, useHandoff, usePlatform } from "./runtime";
 import { MiniPlayer } from "./screens/MiniPlayer";
 import { Home } from "./screens/Home";
+import { Flow } from "./screens/Flow";
 import { Search } from "./screens/Search";
 import { Library } from "./screens/Library";
 import { Playlists } from "./screens/Playlists";
@@ -14,13 +15,15 @@ import { dragRegion, useNav } from "./nav";
 
 export const NAV: { tab: TabName; label: string; icon: IconName }[] = [
   { tab: "home", label: "Home", icon: "home" }, { tab: "search", label: "Search", icon: "search" },
+  { tab: "flow", label: "Flow", icon: "flow" },
   { tab: "library", label: "Library", icon: "library" }, { tab: "playlists", label: "Playlists", icon: "playlist" },
   { tab: "favorites", label: "Favorites", icon: "heart" }, { tab: "stats", label: "Stats", icon: "stats" },
 ];
 
 export function TabPage({ tab }: { tab: TabName }) {
-  const Screen = { home: Home, search: Search, library: Library, playlists: Playlists, favorites: Favorites, stats: Stats }[tab];
-  return <Screen />;
+  const Screen = { home: Home, search: Search, flow: Flow, library: Library, playlists: Playlists, favorites: Favorites, stats: Stats }[tab];
+  const fade = useAppear(tab, { duration: motion.fast });
+  return <Animated.View style={[{ flex: 1 }, fade]}><Screen /></Animated.View>;
 }
 
 /** Offline and "continue from another device" strips. */
@@ -48,8 +51,6 @@ export function Shell({ onSearchShortcut, onEscape }: { onSearchShortcut: () => 
   const { c } = useTheme(); const nav = useNav();
   const platform = usePlatform();
   const connected = useApp((x) => x.connection === "connected");
-  const hasTrack = !!usePlayerState().track;
-  const dot = <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: connected ? c.lime : c.muted }} />;
 
   useShortcuts({ enabled: true, onSettings: () => nav.open({ kind: "settings" }), onSearch: onSearchShortcut, onLyrics: () => nav.open({ kind: "player", panel: "lyrics" }), onEscape });
 
@@ -59,10 +60,7 @@ export function Shell({ onSearchShortcut, onEscape }: { onSearchShortcut: () => 
         <View {...dragRegion} style={{ height: layout.topBarHeightDesktop, paddingLeft: nav.titleInset || layout.pagePadding, paddingRight: layout.pagePadding, flexDirection: "row", alignItems: "center", gap: 10, borderBottomWidth: 1, borderBottomColor: c.border }}>
           <Wordmark />
           <View style={{ flex: 1 }} />
-          <Pressable accessibilityRole="button" accessibilityLabel={connected ? "Navidrome" : "Connect"} onPress={() => nav.go("library")} style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2 }}>
-            {dot}<Text style={{ fontFamily: fonts.bold, fontSize: 10, letterSpacing: 0.5 }}>{connected ? "NAVIDROME" : "CONNECT"}</Text>
-          </Pressable>
-          {hasTrack ? <IconButton variant="surface" icon="flow" label="Show player" onPress={() => nav.open({ kind: "player" })} /> : null}
+          {!connected ? <Button title="Connect server" variant="outlined" onPress={() => nav.go("library")} /> : null}
           <IconButton variant="surface" icon="settings" label="Settings" onPress={() => nav.open({ kind: "settings" })} />
         </View>
       ) : null}
@@ -70,12 +68,7 @@ export function Shell({ onSearchShortcut, onEscape }: { onSearchShortcut: () => 
       <View style={{ flex: 1, flexDirection: "row" }}>
         {!nav.compact ? (
           <View accessibilityRole="menu" style={{ width: layout.desktopSidebarWidth, paddingHorizontal: 16, paddingTop: 22, paddingBottom: 18, borderRightWidth: 1, borderRightColor: c.border }}>
-            <Text style={{ paddingHorizontal: 14, paddingBottom: 18, fontFamily: fonts.bold, fontSize: 10, letterSpacing: 1.3, color: c.muted }}>WORKSPACE</Text>
             {NAV.map((n) => <NavItem key={n.tab} {...n} active={nav.tab === n.tab} onPress={() => nav.go(n.tab)} />)}
-            <View style={{ flex: 1 }} />
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
-              {dot}<Text style={{ fontSize: 10, color: c.muted }}>{connected ? "Server connected" : "Not connected"}</Text>
-            </View>
           </View>
         ) : null}
         <View style={{ flex: 1 }}><TabPage tab={nav.tab} /></View>
@@ -102,7 +95,7 @@ function TabBar() {
   const { c } = useTheme(); const nav = useNav();
   return (
     <View accessibilityRole="tablist" style={{ height: 70, flexDirection: "row", paddingHorizontal: 4, borderTopWidth: 1, borderTopColor: c.border }}>
-      {NAV.slice(0, 4).map((n) => {
+      {NAV.slice(0, 5).map((n) => {
         const active = nav.tab === n.tab || (n.tab === "library" && (nav.tab === "favorites" || nav.tab === "stats"));
         return (
           <Pressable key={n.tab} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={n.label} onPress={() => nav.go(n.tab)} style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 3 }}>

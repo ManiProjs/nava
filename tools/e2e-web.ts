@@ -10,7 +10,7 @@ const targetId = (targets as unknown as { id: string }).id;
 const ws = new WebSocket(targets.webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r as never));
 let id = 0; const pending = new Map<number, (v: any) => void>(); const logs: string[] = [];
-ws.onmessage = (m) => { const d = JSON.parse(String(m.data)); if (d.id && pending.has(d.id)) pending.get(d.id)!(d); else if (d.method === "Runtime.consoleAPICalled") logs.push(d.params.args.map((a: any) => a.value ?? a.description).join(" ")); else if (d.method === "Runtime.exceptionThrown") logs.push("EXC " + d.params.exceptionDetails.text + " " + (d.params.exceptionDetails.exception?.description ?? "")); };
+ws.onmessage = (m) => { const d = JSON.parse(String(m.data)); if (d.id && pending.has(d.id)) pending.get(d.id)!(d); else if (d.method === "Runtime.consoleAPICalled") logs.push((d.params.type === "error" ? "Error: " : "") + d.params.args.map((a: any) => a.value ?? a.description).join(" ")); else if (d.method === "Runtime.exceptionThrown") logs.push("EXC " + d.params.exceptionDetails.text + " " + (d.params.exceptionDetails.exception?.description ?? "")); };
 const send = (method: string, params: object = {}) => new Promise<any>((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const ev = async (expr: string) => { const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }); if (!r.result) throw new Error('CDP: ' + JSON.stringify(r.error)); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails)); return r.result.result.value; };
@@ -33,29 +33,57 @@ const desktop = +W >= 900;
 const has = (label: string) => `!!document.querySelector('[aria-label=${JSON.stringify(label)}]')`;
 const sees = (t: string) => `document.body.innerText.includes(${JSON.stringify(t)})`;
 const tab = async (label: string) => { await click(label); await sleep(300); };
-const openSettings = async () => { if (desktop) await click("Settings"); else { await tab("Home"); await click("Listening settings"); } await waitFor(sees("Make Nava feel right."), "settings"); };
+const openSettings = async () => { if (desktop) await click("Settings"); else { await tab("Library"); await click("Open settings"); } await waitFor(sees("Appearance"), "settings"); };
 
-await waitFor(sees("starts here."), "welcome screen");
+await waitFor(sees("Add your music"), "welcome screen");
 check("welcome shown when nothing is connected", true); await shot("01-welcome");
 await clickText("Connect to Navidrome"); await waitFor(has("Server URL"), "login card");
 
 // wrong password
-await fill("Server URL", mockUrl); await fill("Username", "demo"); await fill("Password", "wrong"); await clickText("Connect to Navidrome");
+await fill("Server URL", mockUrl); await fill("Username", "demo"); await fill("Password", "wrong"); await clickText("Connect");
 await waitFor(sees("Wrong username or password"), "error message");
 check("wrong password shows server error", true); await shot("02-signin-error");
 
 // good login
-await fill("Password", "demo"); await clickText("Connect to Navidrome");
+await fill("Password", "demo"); await clickText("Connect");
 await waitFor(sees("Refresh library"), "library after login");
 await sleep(500); await shot("04-library");
 await tab("Home"); await waitFor(sees("Picked for you"), "home");
-check("login leads to a Home with picks", true); await shot("03-home");
-check("library loaded: 24 tracks, 6 albums, 3 artists", /24\s+TRACKS\s+6\s+ALBUMS\s+3\s+ARTISTS/.test(await text()));
+check("login leads to Home's picks", true); await shot("03-home");
+const order = () => ev(`[...document.querySelectorAll('[aria-label]')].map(e=>e.getAttribute('aria-label')).filter(l=>/^Pick: /.test(l))`);
+const first = await order();
+check("picks list songs, with a reason when reasons differ", first.length >= 5 && first.every((l: string) => /^Pick: .+, .+\./.test(l)), first[0]);
+await ev("new Promise(r=>setTimeout(r,1200))");
+check("picks do not reshuffle by themselves", JSON.stringify((await order()).map((l: string) => l)) === JSON.stringify(first.map((l: string) => l)));
+check("Home also suggests albums", /Albums to start with|Never played|From artists you play/.test(await text()));
 check("credentials persisted", ((await idbGet('nava.navidrome.credentials')) ?? '').includes('demo'));
+
+// Home picks play directly and hold still
+const listed = await order();
+await clickText("Play all"); await waitFor(has("Open player"), "playing from home"); await sleep(600);
+check("Play all starts with the first pick", (await ev(`document.querySelector('[aria-label="Open player"]').textContent`)).includes(listed[0].slice(6).split(", ")[0]), listed[0]);
+check("picks stay put while playing", JSON.stringify((await order()).map((l: string) => l.split(".")[0])) === JSON.stringify(listed.map((l: string) => l.split(".")[0])));
+await shot("03b-home-started");
+await clickText("New picks"); await sleep(400);
+check("New picks changes the list", JSON.stringify(await order()) !== JSON.stringify(listed));
+check("Home has no Flow controls", !(await text()).includes("Start Flow"));
+check("Home has rows of recommendations", (await text()).includes("from your library") && (await text()).includes("Artists to get to know"));
+// Flow has its own tab; Start plays what it listed
+await tab("Flow"); await waitFor(sees("It would start with"), "flow page"); await shot("03c-flow-idle");
+const flowList = () => ev(`[...document.querySelectorAll('[aria-label]')].map(e=>e.getAttribute('aria-label')).filter(l=>/^(Flow pick|Up next): /.test(l)).map(l=>l.replace(/^[^:]+: /,'').split('.')[0])`);
+const planned = await flowList();
+await clickText("Start Flow"); await waitFor(sees("End Flow"), "flow running"); await sleep(600);
+const next = await flowList();
+check("Flow starts with what the page listed", (await text()).includes(planned[0].split(", ")[0]) && JSON.stringify(next.slice(0, 3)) === JSON.stringify(planned.slice(1, 4)), `${planned.slice(0, 2)} -> ${next.slice(0, 2)}`);
+await shot("03d-flow-active"); await clickText("End Flow"); await sleep(400);
 
 // search
 await tab("Search"); await waitFor(has("Search your library"), "search field");
-await fill("Search your library", "ember"); await waitFor(sees("Ember 1"), "search results", 5000);
+await fill("Search your library", "ember"); await waitFor(has("More actions for Ember 2"), "search results", 5000);
+await ev(`(() => { const i = document.querySelector('[aria-label="Search your library"]'); i.focus(); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true })); })()`); await sleep(300);
+await fill("Search your library", ""); await waitFor(sees("Recent searches"), "search history", 5000);
+check("search is remembered", await ev(`!!document.querySelector('[aria-label="Search again for ember"]')`)); await shot("05b-history");
+await click("Search again for ember"); await waitFor(has("More actions for Ember 2"), "results from history", 5000);
 check("server search returns matches", (await text()).includes("Ember 2")); await shot("05-search");
 
 // play a track
@@ -65,11 +93,11 @@ check("mini player appears after tapping a track", true);
 await sleep(2500); await shot("06-playing");
 
 // full player
-await click("Open player"); await waitFor(sees("NOW PLAYING"), "full player"); await shot("07-player");
+await click("Open player"); await waitFor(has("Close now playing"), "full player"); await shot("07-player");
 await click("Add to favorites"); await sleep(300);
 check("favorite persisted locally", ((await idbGet('nava.favorites')) ?? '').length > 2);
-await clickText((await text()).match(/Up Next · \d+/)![0]); await waitFor(sees("NEXT IN QUEUE"), "queue"); await shot("08-queue");
-check("queue lists the search results (Ember 1, Ember 2)", /NEXT IN QUEUE\s+Ember [12]\s/.test(await text()));
+await clickText((await text()).match(/Up Next · \d+/)![0]); await waitFor(has("Close Up next"), "queue"); await shot("08-queue");
+check("queue lists the search results (Ember 1, Ember 2)", /Ember 2/.test(await text()));
 await click("Close Up next");
 await click("Next track"); await sleep(600);
 check("next track advances to Ember 2", (await text()).includes("Ember 2\nAurora Vale"));
@@ -95,24 +123,25 @@ await clickText("Download for offline"); await sleep(1500);
 check("download completes: row shows Downloaded", await ev(has("Downloaded")));
 const cached = await ev("caches.keys().then(async ks => { let n = 0; for (const k of ks) n += (await (await caches.open(k)).keys()).length; return n })");
 check("downloaded audio stored in Cache API", cached >= 1, String(cached));
-await openSettings(); await waitFor(sees("DOWNLOADS"), "settings downloads");
+await openSettings(); await waitFor(sees("Downloads"), "settings downloads");
 check("settings reports 1 download", (await text()).includes("1 tracks ·")); await shot("12-downloads");
 await clickText("Remove all downloads"); await sleep(400);
 check("remove all downloads empties the store", (await text()).includes("0 tracks ·"));
 await click("Close settings"); await sleep(400);
 
-// Flow
-await tab("Home"); await click("Nava Flow"); await waitFor(sees("Choose your taste"), "flow welcome"); await shot("13a-flow-welcome");
-await clickText("Choose your taste"); await waitFor(sees("Your first picks"), "flow taste"); await shot("13b-flow-taste");
-check("Flow previews five first picks", (await text()).includes("5 tracks"));
-await clickText("Start Nava Flow"); await waitFor(has("Nava Flow controls"), "flow controls", 6000);
+// Flow: the queue already playing can be handed to it
+await tab("Flow"); await waitFor(sees("Start Flow"), "flow with a queue"); await shot("13b-flow-ready");
+await clickText("Start Flow"); await waitFor(sees("End Flow"), "flow running", 6000);
+await click("Open player"); await waitFor(has("Nava Flow controls"), "flow controls", 6000);
 check("Flow starts and shows feedback controls", true); await shot("13-flow");
 await clickText("Less like this"); await sleep(300);
 check("Flow feedback persisted", ((await idbGet('nava.taste-profile.v1')) ?? '').includes('-1'));
 const upNext = Number((await text()).match(/Up Next · (\d+)/)?.[1] ?? 0);
 check("Flow queue refilled with 20+ tracks", upNext >= 20, String(upNext));
 await clickText(`Up Next · ${upNext}`); await sleep(300); await shot("14-flow-queue");
-await click("Close now playing"); await sleep(400); await click("Close Flow"); await sleep(400);
+await click("Close now playing"); await sleep(400);
+await clickText("End Flow"); await sleep(400);
+check("Flow can be ended from its page", !(await text()).includes("End Flow"));
 
 // Playlists: create, add, rename, duplicate
 await tab("Playlists"); await clickText("Create playlist"); await waitFor(has("Playlist name"), "name dialog");
@@ -126,9 +155,16 @@ check("playlist duplicated", (await text()).includes("Roadtrip copy")); await sh
 await click("Delete playlist"); await waitFor(sees("Delete playlist?"), "confirm"); await clickText("Delete"); await sleep(400);
 check("delete asks first, then removes one playlist", (((await idbGet('nava.local.playlists')) ?? '').match(/Roadtrip/g) ?? []).length === 1);
 
-await tab("Library"); await clickText("Liked songs"); await waitFor(sees("The tracks you saved with a heart."), "favorites");
+await tab("Library"); await waitFor(sees("Liked songs"), "library collections", 5000); await shot("15a-library");
+check("Library shows the user's playlists and liked songs", await ev(`!![...document.querySelectorAll('[aria-label]')].find(e=>/^Roadtrip.*, \\d+ tracks?$/.test(e.getAttribute('aria-label')))`) && (await text()).includes("Liked songs"));
+await ev(`[...document.querySelectorAll('[aria-label]')].find(e=>/^Roadtrip.*, \\d+ tracks?$/.test(e.getAttribute('aria-label'))).click()`); await waitFor(has("Play playlist"), "playlist page", 5000); await shot("15a2-playlist");
+check("a playlist opens from Library", true);
+await click("Rename playlist"); await waitFor(has("Playlist name"), "rename on page"); await fill("Playlist name", "Night drive"); await clickText("Save"); await sleep(600);
+check("renaming keeps the playlist page open under the new name", (await text()).includes("Night drive") && await ev(has("Play playlist")));
+await click("Back"); await sleep(400);
+await clickText("See all"); await waitFor(has("Ember 1, Aurora Vale · Halcyon 1"), "favorites");
 check("favorites page lists the hearted track", (await text()).includes("Ember 1")); await shot("15b-favorites");
-await tab("Library"); await clickText("Listening stats"); await waitFor(sees("RECORDED PLAYS"), "stats"); await shot("15c-stats");
+await tab("Library"); await clickText("Listening stats"); await waitFor(sees("recorded"), "stats"); await shot("15c-stats");
 
 // Handoff: another device saved a queue on the server
 const t = new Bun.CryptoHasher("md5").update("demox").digest("hex");
@@ -144,7 +180,26 @@ check("no banner again once the queues match", !(await text()).includes("Continu
 await click("Next track"); await sleep(2500);
 const st = await mock("__state"); check("this device saved its queue to the server as Nava · <name> · <tag>", /^Nava · .+ · [0-9a-f]{4}$/.test(st.playQueue?.changedBy ?? ""), st.playQueue?.changedBy);
 
-console.log("console errors:", logs.filter((l) => /EXC|Error/i.test(l)).slice(0, 5));
+// artist and album pages
+await tab("Library"); await clickText("Artists"); await sleep(400);
+const clickLabel = (re: string) => ev(`(() => { const e = [...document.querySelectorAll('[aria-label]')].find(e => ${re}.test(e.getAttribute('aria-label')) && e.offsetParent !== null); e?.click(); return !!e; })()`);
+await clickLabel("/^Aurora Vale, \\d+ albums/"); await waitFor(sees("Show all 8 songs"), "artist page"); await sleep(800);
+const pictures = () => ev(`[...document.querySelectorAll('img')].map(i => i.src).filter(s => /getCoverArt.*[?&]id=ar-/.test(s)).length`);
+check("artist page shows the picture from Navidrome", (await pictures()) > 0);
+await shot("18-artist");
+await clickLabel("/^Halcyon 1, 4 songs$/"); await waitFor(has("Artist: Aurora Vale"), "album page"); await sleep(600);
+const numbers = await ev(`[...document.querySelectorAll('[aria-label]')].map(e => e.getAttribute('aria-label').match(/, track (\\d+)$/)?.[1]).filter(Boolean).join()`);
+check("album songs are listed by track number", numbers === "1,2,3,4", numbers);
+await shot("19-album");
+const onTop = `document.elementFromPoint(40, innerHeight - 30)?.closest('[aria-label="Open player"]')`;
+check("the mini player is on the album page", await ev(`!!${onTop}`));
+await ev(`${onTop}?.click()`); await waitFor(has("Close now playing"), "player from the album page", 5000);
+await click("Close now playing"); await sleep(600);
+check("closing the player returns to the album", await ev(has("Artist: Aurora Vale")));
+await click("Back"); await sleep(400);
+
+const errors = logs.filter((l) => /EXC|^Error: /.test(l) && !/Failed to load resource/.test(l));
+check("no errors or React warnings in the console", errors.length === 0, errors.slice(0, 3).join(" | ").slice(0, 400));
 const failed = results.filter((r) => !r[1]).length;
 console.log(`\n${results.length - failed}/${results.length} checks passed`);
 await fetch(`http://localhost:9333/json/close/${targetId}`).catch(() => {});

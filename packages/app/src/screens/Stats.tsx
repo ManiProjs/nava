@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { Pressable, View } from "react-native";
-import { Artwork, SectionTitle, StatTile, Text, fonts, useTheme } from "@nava/design-system";
+import { Artwork, SectionTitle, Text, fonts, useTheme } from "@nava/design-system";
 import type { MusicTrack } from "@nava/shared";
 import { mostPlayedAlbums } from "../library";
 import { useApp, usePlayer } from "../runtime";
@@ -12,19 +12,14 @@ export function Stats() {
   const history = useApp((s) => s.history); const favorites = useApp((s) => s.favorites);
   const libraryTracks = useApp((s) => s.libraryTracks); const library = useMemo(() => libraryTracks(), [libraryTracks, history]);
   const albums = mostPlayedAlbums(history, library, 5);
-  const [width, setWidth] = useState(0);
-  const columns = width >= 900 ? 3 : 2;
-  const card = width ? (width - 10 * (columns - 1)) / columns : ("48%" as const);
-  const stats: [number, string][] = [
-    [library.length, "TRACKS IN LIBRARY"], [new Set(library.map((t) => `${t.album}::${t.artist}`)).size, "ALBUMS"],
-    [new Set(library.map((t) => t.artist)).size, "ARTISTS"], [history.length, "RECORDED PLAYS"], [favorites.size, "FAVORITES"],
-  ];
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const artists = new Set(library.map((t) => t.artist)).size; const albumCount = new Set(library.map((t) => `${t.album}::${t.artist}`)).size;
   return (
     <Page>
-      <PageTitle sub="A little snapshot of your music world, stored locally.">Your listening</PageTitle>
-      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 20, marginBottom: 28 }}>
-        {stats.map(([v, l]) => <StatTile key={l} value={v} label={l} style={{ flex: undefined, width: card }} />)}
-      </View>
+      <PageTitle>Stats</PageTitle>
+      <Text style={{ marginTop: 14, marginBottom: 28, fontSize: 17, lineHeight: 28 }}>
+        {count(library.length, "track")} by {count(artists, "artist")} on {count(albumCount, "album")}. {count(history.length, "play")} recorded, {count(favorites.size, "favorite")}.
+      </Text>
       <SectionTitle title="Most played albums" />
       {albums.length
         ? albums.map((a) => <AlbumRow key={`${a.album}::${a.artist}`} {...a} onPress={() => void player.playQueue([a.track], 0)} />)

@@ -7,13 +7,13 @@ import { RuntimeProvider, useApp, type AppFetch, type NavaPlatform, type Platfor
 import { NavContext, useNav, type Nav, type Page } from "./nav";
 import { Notices, Shell, TabPage } from "./Shell";
 import { MiniPlayer } from "./screens/MiniPlayer";
+import { DockedPlayer } from "./screens/DockedPlayer";
 import { Overlay } from "./screens/Overlay";
 import { FullPlayer } from "./screens/FullPlayer";
 import { Settings } from "./screens/Settings";
-import { Flow } from "./screens/Flow";
 import { Collection } from "./screens/Collection";
 import { TrackMenu } from "./screens/TrackMenu";
-import { AddTracks } from "./screens/Playlists";
+import { AddTracks, PlaylistPage } from "./screens/Playlists";
 
 export interface NavaProps { engine: AudioEngine; storage: AppStorage; platform: NavaPlatform; fetch?: AppFetch; services?: PlatformServices }
 interface HostProps {
@@ -24,7 +24,7 @@ interface HostProps {
 }
 
 const NONE = { top: 0, bottom: 0 };
-const SHEETS = { player: "page", flow: "page", collection: "page", settings: "panel", menu: "sheet", "add-tracks": "sheet" } as const;
+const SHEETS = { player: "page", collection: "page", playlist: "page", settings: "panel", menu: "sheet", "add-tracks": "sheet" } as const;
 
 /** Theme, navigation state and the layers above the app. */
 function Host({ children, platform, insets = NONE, onTab }: HostProps) {
@@ -43,14 +43,19 @@ function Host({ children, platform, insets = NONE, onTab }: HostProps) {
   const layer = (i: number): React.ReactNode => {
     const p = pages[i];
     if (!p) return null;
+    const content = (
+      p.kind === "player" ? <FullPlayer initialPanel={p.panel} />
+          : p.kind === "settings" ? <Settings />
+          : p.kind === "collection" ? <Collection of={p.of} track={p.track} />
+          : p.kind === "playlist" ? <PlaylistPage name={p.name} />
+          : p.kind === "menu" ? <TrackMenu track={p.track} />
+          : <AddTracks playlist={p.playlist} />
+    );
+    // Pages that cover the tabs keep the mini player with them; the player itself and small sheets do not need it.
+    const docked = p.kind === "collection" || p.kind === "playlist" || (p.kind === "settings" && compact);
     return (
       <Overlay key={`${i}-${p.kind}`} kind={SHEETS[p.kind]} onClose={close} above={layer(i + 1)}>
-        {p.kind === "player" ? <FullPlayer initialPanel={p.panel} />
-          : p.kind === "settings" ? <Settings />
-          : p.kind === "flow" ? <Flow />
-          : p.kind === "collection" ? <Collection of={p.of} track={p.track} />
-          : p.kind === "menu" ? <TrackMenu track={p.track} />
-          : <AddTracks playlist={p.playlist} />}
+        {docked ? <><View style={{ flex: 1 }}>{content}</View><DockedPlayer /></> : content}
       </Overlay>
     );
   };
@@ -77,7 +82,7 @@ export function NavaRoot({ engine, storage, platform, fetch, services, ...host }
 }
 
 /** Content of one native tab. Favorites and Stats open inside Library, as on the Flutter phone layout. */
-export function TabScreen({ route, focused = true }: { route: "home" | "search" | "library" | "playlists"; focused?: boolean }) {
+export function TabScreen({ route, focused = true, miniPlayer = true }: { route: "home" | "search" | "flow" | "library" | "playlists"; focused?: boolean; miniPlayer?: boolean }) {
   const { c } = useTheme(); const nav = useNav();
   const sub = route === "library" && (nav.tab === "favorites" || nav.tab === "stats") ? nav.tab : null;
   useEffect(() => {
@@ -90,7 +95,7 @@ export function TabScreen({ route, focused = true }: { route: "home" | "search" 
       <Notices />
       {sub ? <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 12 }}><IconButton icon="back" label="Back to Library" onPress={() => nav.go("library")} /><Text variant="caption">Library</Text></View> : null}
       <View style={{ flex: 1 }}><TabPage tab={sub ?? route} /></View>
-      <MiniPlayer />
+      {miniPlayer ? <MiniPlayer /> : null}
     </View>
   );
 }

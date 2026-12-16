@@ -1,4 +1,5 @@
 import React from "react";
+import { Platform } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { useTheme } from "./theme";
 
@@ -71,12 +72,15 @@ export const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
+/** Icons are decoration: hidden from screen readers. The web SVG rejects the phone-only props. */
+const DECORATIVE = (Platform.OS === "web" ? { "aria-hidden": true } : { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" }) as object;
+
 export function Icon({ name, size = 22, color, strokeWidth = 1.8 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
   const { c } = useTheme();
   const col = color ?? c.text;
   const d: Def = ICONS[name];
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...DECORATIVE}>
       {d.s?.map((p, i) => <Path key={"s" + i} d={p} stroke={col} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />)}
       {d.c?.map(([x, y, r], i) => <Circle key={"c" + i} cx={x} cy={y} r={r} stroke={col} strokeWidth={strokeWidth} />)}
       {d.r?.map(([x, y, w, h, rx], i) => <Rect key={"r" + i} x={x} y={y} width={w} height={h} rx={rx} stroke={name === "pause" ? undefined : col} fill={name === "pause" ? col : undefined} strokeWidth={strokeWidth} />)}

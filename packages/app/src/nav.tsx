@@ -5,10 +5,10 @@ import type { MusicTrack } from "@nava/shared";
 export type Page =
   | { kind: "player"; panel?: "queue" | "lyrics" }
   | { kind: "settings" }
-  | { kind: "flow" }
   | { kind: "collection"; of: "album" | "artist"; track: MusicTrack }
   | { kind: "menu"; track: MusicTrack }
-  | { kind: "add-tracks"; playlist: string };
+  | { kind: "add-tracks"; playlist: string }
+  | { kind: "playlist"; name: string };
 
 export interface Nav {
   tab: TabName;

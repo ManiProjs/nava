@@ -5,7 +5,7 @@ import {
 } from "react-native";
 import { Icon, type IconName } from "./icons";
 import { useTheme } from "./theme";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { usePressStyle } from "./motion";
 import { fontSize, fonts, radius, withAlpha } from "./tokens";
 
 type Variant = "body" | "medium" | "bold" | "display" | "caption" | "micro" | "muted";
@@ -53,10 +53,10 @@ export function IconButton({ icon, onPress, label, size = 22, color, active, dis
 
 /** Primary transport control: the lime circle. */
 export function PlayButton({ playing, onPress, size = 56 }: { playing: boolean; onPress: () => void; size?: number }) {
-  const { c } = useTheme();
+  const { c } = useTheme(); const press = usePressStyle();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={playing ? "Pause" : "Play"} onPress={onPress} android_ripple={{ color: withAlpha(c.onLime, 0.2) }}
-      style={({ pressed }) => ({ width: size, height: size, borderRadius: size / 2, overflow: "hidden", backgroundColor: c.lime, alignItems: "center", justifyContent: "center", transform: [{ scale: pressed ? 0.95 : 1 }] })}>
+      style={({ pressed }) => ({ width: size, height: size, borderRadius: size / 2, overflow: "hidden", backgroundColor: c.lime, alignItems: "center", justifyContent: "center", ...press(pressed) })}>
       <Icon name={playing ? "pause" : "play"} size={size * 0.5} color={c.onLime} />
     </Pressable>
   );
@@ -69,7 +69,7 @@ export const Field = React.forwardRef<React.ComponentRef<typeof TextInput>, Reac
   const [focus, setFocus] = React.useState(false);
   return (
     <View style={{ gap: 6 }}>
-      <Text variant="micro" style={{ fontFamily: fonts.bold, letterSpacing: 1 }}>{label.toUpperCase()}</Text>
+      <Text variant="caption" style={{ fontFamily: fonts.medium }}>{label}</Text>
       <TextInput ref={ref} accessibilityLabel={label} placeholderTextColor={c.muted} autoCapitalize="none" autoCorrect={false}
         {...p} onFocus={(e) => { setFocus(true); p.onFocus?.(e); }} onBlur={(e) => { setFocus(false); p.onBlur?.(e); }}
         style={[{ backgroundColor: c.bg, color: c.text, fontFamily: fonts.body, fontSize: fontSize.body, borderRadius: radius.lg, paddingHorizontal: 13, paddingVertical: 14,
@@ -86,28 +86,27 @@ export function Card({ style, children }: { style?: StyleProp<ViewStyle>; childr
 
 /** Flutter's OutlinedButton with an optional icon. */
 export function Chip({ label, onPress, active, icon, tint, style }: { label: string; onPress?: () => void; active?: boolean; icon?: IconName; tint?: string; style?: StyleProp<ViewStyle> }) {
-  const { c } = useTheme();
+  const { c } = useTheme(); const press = usePressStyle();
   const fg = active ? c.lime : tint ?? c.text;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!active }} onPress={onPress} android_ripple={{ color: withAlpha(c.lime, 0.2) }}
       style={({ hovered, pressed }: PressableState) => [{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, overflow: "hidden",
         backgroundColor: pressed || hovered ? withAlpha(c.lime, 0.1) : active ? withAlpha(c.lime, 0.1) : "transparent",
-        borderColor: active ? c.lime : c.border, borderWidth: 1, borderRadius: radius.button, paddingHorizontal: 12, paddingVertical: 10 }, style]}>
+        borderColor: active ? c.lime : c.border, borderWidth: 1, borderRadius: radius.button, paddingHorizontal: 12, paddingVertical: 10 }, press(pressed), style]}>
       {icon ? <Icon name={icon} size={17} color={fg} /> : null}
       <RNText style={{ fontFamily: fonts.bold, fontSize: fontSize.small, color: fg }}>{label}</RNText>
     </Pressable>
   );
 }
 
-/** Flutter `_actionButton`: lime label with a trailing arrow on a surface tile. */
+/** A lime label on a surface tile. */
 export function ActionButton({ label, onPress }: { label: string; onPress: () => void }) {
-  const { c } = useTheme();
+  const { c } = useTheme(); const press = usePressStyle();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} android_ripple={{ color: withAlpha(c.lime, 0.2) }}
       style={({ hovered, pressed }: PressableState) => ({ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 8, overflow: "hidden", borderRadius: 12, borderWidth: 1, borderColor: c.border,
-        backgroundColor: pressed || hovered ? withAlpha(c.lime, 0.1) : c.surface2, paddingHorizontal: 16, paddingVertical: 13 })}>
+        backgroundColor: pressed || hovered ? withAlpha(c.lime, 0.1) : c.surface2, paddingHorizontal: 16, paddingVertical: 13, ...press(pressed) })}>
       <RNText style={{ fontFamily: fonts.bold, fontSize: fontSize.small, color: c.lime }}>{label}</RNText>
-      <Icon name="arrow-forward" size={15} color={c.lime} />
     </Pressable>
   );
 }
@@ -124,16 +123,6 @@ export function SectionTitle({ title, action, onAction }: { title: string; actio
           <RNText style={{ fontFamily: fonts.bold, fontSize: 11, color: c.lime }}>{action}</RNText>
         </Pressable>
       ) : null}
-    </View>
-  );
-}
-
-export function StatTile({ value, label, style }: { value: string | number; label: string; style?: StyleProp<ViewStyle> }) {
-  const { c } = useTheme();
-  return (
-    <View style={[{ flex: 1, padding: 13, gap: 5, borderRadius: 12, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }, style]}>
-      <RNText style={{ fontFamily: fonts.bold, fontSize: 21, color: c.text }}>{value}</RNText>
-      <RNText numberOfLines={1} style={{ fontFamily: fonts.bold, fontSize: 10, letterSpacing: 0.5, color: c.muted }}>{label}</RNText>
     </View>
   );
 }
@@ -163,7 +152,7 @@ export function Artwork({ uri, size, radiusPx = radius.sm, seed = "" }: { uri?: 
   return (
     <View style={{ width: size, height: size, borderRadius: radiusPx, backgroundColor: tint, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
       {uri && !failed ? <Image source={{ uri }} onError={() => setFailed(true)} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
-        : <><Icon name="note" size={size * 0.4} color={c.lime} />{!uri && size >= 80 ? <View style={{ position: "absolute", right: 8, bottom: 8, width: 7, height: 7, borderRadius: 4, backgroundColor: c.lime }} /> : null}</>}
+        : <Icon name="note" size={size * 0.36} color={c.muted} />}
     </View>
   );
 }
@@ -214,21 +203,5 @@ export function TrackRow({ title, artist, album, artwork, index, duration, trail
       </Pressable>
       {trailing}
     </View>
-  );
-}
-
-/** The player's restrained accent wash (Flutter `_playerOverlay` gradient): tinted top-right, fading to bg. */
-export function Ambient() {
-  const { c } = useTheme();
-  return (
-    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
-      <Defs>
-        <LinearGradient id="nava-ambient" x1="1" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={c.lime} stopOpacity={0.18} />
-          <Stop offset="0.48" stopColor={c.lime} stopOpacity={0} />
-        </LinearGradient>
-      </Defs>
-      <Rect x="0" y="0" width="100%" height="100%" fill="url(#nava-ambient)" />
-    </Svg>
   );
 }

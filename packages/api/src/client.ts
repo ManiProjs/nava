@@ -6,6 +6,8 @@ import {
 
 export interface ServerPlayQueue { tracks: MusicTrack[]; currentId: string; positionMs: number; changed: string; changedBy: string }
 
+export interface ServerArtist { id: string; name: string; coverArt: string | null }
+
 export class NavidromeError extends Error {
   constructor(message: string, readonly kind: "network" | "http" | "server" | "protocol", readonly status?: number) {
     super(message);
@@ -145,6 +147,14 @@ export class NavidromeClient {
   }
   async star(ids: Iterable<string>): Promise<void> { const l = [...ids]; if (l.length) await this.request("star", { id: l }); }
   async unstar(ids: Iterable<string>): Promise<void> { const l = [...ids]; if (l.length) await this.request("unstar", { id: l }); }
+
+  /** Every artist in one call; `coverArt` is what `coverArtUrl` takes to show their picture. */
+  async getArtists(): Promise<ServerArtist[]> {
+    const r = await this.request("getArtists");
+    return arr(rec(r.artists)?.index).flatMap((i) => arr(i.artist))
+      .map((a) => ({ id: String(a.id ?? ""), name: String(a.name ?? ""), coverArt: typeof a.coverArt === "string" ? a.coverArt : null }))
+      .filter((a) => a.id && a.name);
+  }
 
   async searchTracks(query: string, limit = 100): Promise<MusicTrack[]> {
     const q = query.trim();

@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { FlatList, ScrollView, View, useWindowDimensions } from "react-native";
-import { Ambient, Artwork, Button, Chip, IconButton, PlayButton, Slider, Text, fmtTime, fonts, layout, useTheme } from "@nava/design-system";
+import { Artwork, Button, Chip, IconButton, PlayButton, Slider, Text, fmtTime, fonts, layout, useTheme } from "@nava/design-system";
 import { activeLine, fetchLyrics, type TrackLyrics } from "@nava/api";
 import type { MusicTrack } from "@nava/shared";
 import { useApp, useAppActions, useFlow, useFlowState, usePlayer, usePlayerState } from "../runtime";
 import { useArtwork } from "../hooks";
 import { dragRegion, useNav } from "../nav";
 import { NameDialog } from "./dialogs";
+import { Heart } from "./common";
 
 type Panel = "none" | "queue" | "lyrics";
 
@@ -18,17 +19,19 @@ export function FullPlayer({ initialPanel = "none" }: { initialPanel?: Panel }) 
   const t = s.track;
   const art = useArtwork(t, 800);
   useEffect(() => setPanel(initialPanel), [initialPanel]);
+  // Sized from the space the player really gets (an iOS sheet is shorter than the window).
+  const [box, setBox] = useState({ w: width, h: height - 70 });
 
   if (!t) return <View style={{ padding: 22, gap: 12 }}><IconButton icon="back" size={30} label="Close now playing" onPress={nav.close} /><Text variant="muted">Nothing is playing.</Text></View>;
 
   const wide = width > layout.playerWideAt;
+  const clamp = (v: number, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(hi, v)));
   const open = (of: "album" | "artist") => () => nav.open({ kind: "collection", of, track: t });
   const header = (
     <View {...dragRegion} style={{ height: 70, flexDirection: "row", alignItems: "center", paddingRight: wide ? 22 : 10, paddingLeft: nav.titleInset || (wide ? 22 : 10) }}>
       <View style={{ width: 80, alignItems: "flex-start" }}><IconButton icon="back" size={30} label="Close now playing" onPress={nav.close} /></View>
-      <View style={{ flex: 1, alignItems: "center", gap: 4 }}>
-        <Text style={{ fontFamily: fonts.bold, fontSize: 10, letterSpacing: 1.3, color: c.lime }}>{fs.active ? "NAVA FLOW" : "NOW PLAYING"}</Text>
-        <Text style={{ fontFamily: fonts.medium, fontSize: 12 }}>{fs.active ? "Your listening mix" : "Your music"}</Text>
+      <View style={{ flex: 1, alignItems: "center" }}>
+        {fs.active ? <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: c.lime }}>Nava Flow</Text> : null}
       </View>
       <View style={{ width: 80, flexDirection: "row", justifyContent: "flex-end" }}>
         <IconButton icon="lyrics" label="Show lyrics" active={panel === "lyrics"} onPress={() => setPanel(panel === "lyrics" ? "none" : "lyrics")} />
@@ -39,18 +42,26 @@ export function FullPlayer({ initialPanel = "none" }: { initialPanel?: Panel }) 
   const upNext = <Chip icon="playlist" label={`Up Next · ${Math.max(0, s.queue.order.length - s.queue.order.indexOf(s.queue.index) - 1)}`} onPress={() => setPanel("queue")} style={{ alignSelf: "flex-start" }} />;
   const side = panel === "queue" ? <Queue onClose={() => setPanel("none")} onLyrics={() => setPanel("lyrics")} /> : panel === "lyrics" ? <Lyrics track={t} onClose={() => setPanel("none")} onQueue={() => setPanel("queue")} /> : null;
 
+  const titles = (size: number, centered: boolean) => {
+    const align = centered ? "center" : "left";
+    return (
+      <View style={{ gap: 6 }}>
+        <Text accessibilityRole="header" numberOfLines={2} style={{ textAlign: align, fontFamily: fonts.display, fontSize: size, lineHeight: Math.round(size * 1.16), letterSpacing: -size / 32 }}>{t.title}</Text>
+        <Text numberOfLines={1} onPress={open("artist")} style={{ textAlign: align, fontFamily: fonts.medium, fontSize: clamp(size * 0.68, 15, 20), color: c.text }}>{t.artist}</Text>
+        <Text numberOfLines={1} onPress={open("album")} style={{ textAlign: align, fontSize: clamp(size * 0.56, 13, 16), color: c.muted }}>{t.album}</Text>
+      </View>
+    );
+  };
+
   let body: React.ReactNode;
-  if (wide) {
-    const size = Math.max(220, Math.min(390, height * 0.55));
-    body = side ? (
+  if (wide && side) {
+    const size = clamp(Math.min(box.h * 0.52, box.w * 0.4), 200, 560);
+    body = (
       <View style={{ flex: 1, flexDirection: "row", paddingHorizontal: 28, paddingVertical: 12 }}>
-        <ScrollView style={{ flex: 6 }} contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end" }}>
-          <View style={{ alignItems: "center", marginBottom: 12 }}><Artwork uri={art} size={size * 0.9} radiusPx={12} seed={t.album} /></View>
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text numberOfLines={2} style={{ fontFamily: fonts.display, fontSize: 22 }}>{t.title}</Text>
-              <Text numberOfLines={1} style={{ fontSize: 12, color: c.muted }}>{t.artist} · {t.album}</Text>
-            </View>
+        <ScrollView style={{ flex: 6 }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", gap: 14 }}>
+          <View style={{ alignItems: "center" }}><Artwork uri={art} size={size} radiusPx={14} seed={t.album} /></View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <View style={{ flex: 1 }}>{titles(24, false)}</View>
             <Heart track={t} />
           </View>
           <FlowDetails track={t} />
@@ -60,37 +71,36 @@ export function FullPlayer({ initialPanel = "none" }: { initialPanel?: Panel }) 
         <View style={{ width: 1, backgroundColor: c.border, marginLeft: 28, marginRight: 24 }} />
         <View style={{ flex: 4 }}>{side}</View>
       </View>
-    ) : (
-      <ScrollView contentContainerStyle={{ flexGrow: 1, flexDirection: "row", alignItems: "center", padding: 28, gap: 30 }}>
-        <Artwork uri={art} size={size} radiusPx={12} seed={t.album} />
-        <View style={{ flex: 1 }}>
-          <Text numberOfLines={2} style={{ fontFamily: fonts.display, fontSize: 27, letterSpacing: -0.8 }}>{t.title}</Text>
-          <Text numberOfLines={1} onPress={open("artist")} style={{ marginTop: 7, fontSize: 14, color: c.muted }}>{t.artist}</Text>
-          <Text numberOfLines={1} onPress={open("album")} style={{ marginTop: 4, fontSize: 11, color: c.muted }}>{t.album}</Text>
+    );
+  } else if (wide) {
+    const size = clamp(Math.min(box.h - 64, box.w * 0.46), 240, 720);
+    const gap = clamp(box.w * 0.045, 30, 72);
+    body = (
+      <ScrollView contentContainerStyle={{ flexGrow: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", paddingHorizontal: 32, paddingVertical: 24, gap }}>
+        <Artwork uri={art} size={size} radiusPx={16} seed={t.album} />
+        <View style={{ flex: 1, maxWidth: 640, gap: 18 }}>
+          {titles(clamp(box.w * 0.025, 28, 38), false)}
           <FlowDetails track={t} />
-          <View style={{ alignSelf: "flex-start", marginBottom: 8 }}><Heart track={t} /></View>
+          <View style={{ alignSelf: "flex-start" }}><Heart track={t} /></View>
           <Progress />
-          <View style={{ height: 18 }} />
           <Controls />
-          <View style={{ height: 8 }} />
           {upNext}
         </View>
       </ScrollView>
     );
   } else {
-    const size = Math.max(220, Math.min(390, width * 0.72));
-    const link = { textAlign: "center", color: c.muted, textDecorationLine: "underline", textDecorationColor: c.border } as const;
+    // The cover takes what the titles and controls leave, up to the full width of the phone.
+    const size = clamp(Math.min(box.w - 40, box.h - (fs.active ? 480 : 360)), 200, 560);
     body = side ? <View style={{ flex: 1, paddingHorizontal: 22, paddingTop: 12 }}>{side}</View> : (
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 16, paddingBottom: 20 }}>
-        <View style={{ alignItems: "center" }}>
-          <Artwork uri={art} size={size} radiusPx={10} seed={t.album} />
-          <Text numberOfLines={3} style={{ marginTop: 18, textAlign: "center", fontFamily: fonts.display, fontSize: 21, letterSpacing: -0.7 }}>{t.title}</Text>
-          <Text numberOfLines={2} onPress={open("artist")} style={[link, { marginTop: 6, fontSize: 13 }]}>{t.artist}</Text>
-          <Text numberOfLines={2} onPress={open("album")} style={[link, { marginTop: 4, fontSize: 11 }]}>{t.album}</Text>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingTop: 4, paddingBottom: 16 }}>
+        <View style={{ flexGrow: 1, alignItems: "center", justifyContent: "center" }}>
+          <Artwork uri={art} size={size} radiusPx={14} seed={t.album} />
+          {/* The titles get clear air under the cover. */}
+          <View style={{ alignSelf: "stretch", marginTop: 32, marginBottom: 12 }}>{titles(clamp(box.w * 0.058, 21, 24), true)}</View>
           <FlowDetails track={t} />
-          <View style={{ marginTop: 10 }}><Heart track={t} /></View>
+          <Heart track={t} />
         </View>
-        <View style={{ marginTop: 20, marginBottom: 26 }}><Progress /></View>
+        <View style={{ marginTop: 12, marginBottom: 18 }}><Progress /></View>
         <Controls />
         <View style={{ height: 16 }} />
         {upNext}
@@ -100,17 +110,10 @@ export function FullPlayer({ initialPanel = "none" }: { initialPanel?: Panel }) 
 
   return (
     <View style={{ flex: 1 }}>
-      <Ambient />
       {header}
-      {body}
+      <View style={{ flex: 1 }} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>{body}</View>
     </View>
   );
-}
-
-function Heart({ track }: { track: MusicTrack }) {
-  const { c } = useTheme(); const actions = useAppActions();
-  const fav = useApp((x) => x.favorites.has(track.id));
-  return <IconButton size={24} icon={fav ? "heart-filled" : "heart"} color={fav ? c.lime : c.muted} label={fav ? "Remove from favorites" : "Add to favorites"} onPress={() => void actions.toggleFavorite(track.id)} />;
 }
 
 function Progress() {
@@ -171,7 +174,6 @@ function Queue({ onClose, onLyrics }: { onClose: () => void; onLyrics: () => voi
   const [saving, setSaving] = useState(false);
   const at = q.order.indexOf(q.index);
   const upcoming = q.order.slice(at + 1);
-  const label = { fontSize: 10, letterSpacing: 1.1, color: c.muted } as const;
   const save = async (name: string) => {
     const ids = q.tracks.map((x) => x.id);
     const existing = Object.keys(playlists).find((k) => k.toLowerCase() === name.toLowerCase());
@@ -185,16 +187,6 @@ function Queue({ onClose, onLyrics }: { onClose: () => void; onLyrics: () => voi
         <Chip icon="playlist" label="Save as playlist" onPress={() => setSaving(true)} />
         {fs.active ? <Chip icon="refresh" label="Refresh Flow queue" onPress={() => flow.refreshQueue()} /> : null}
       </View>
-      {s.track ? (
-        <>
-          <Text style={[label, { marginBottom: 10 }]}>NOW PLAYING</Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 10, borderRadius: 10, backgroundColor: c.surface }}>
-            <QueueArt track={s.track} />
-            <View style={{ flex: 1 }}><Text numberOfLines={1} style={{ fontFamily: fonts.bold, fontSize: 12 }}>{s.track.title}</Text><Text numberOfLines={1} style={{ fontSize: 10, color: c.muted }}>{s.track.artist}</Text></View>
-          </View>
-        </>
-      ) : null}
-      <Text style={[label, { marginTop: 22, marginBottom: 8 }]}>NEXT IN QUEUE</Text>
       <FlatList data={upcoming} keyExtractor={(i) => String(i)}
         ListEmptyComponent={<Text style={{ paddingVertical: 14, fontSize: 12, color: c.muted }}>You're at the end of the queue.</Text>}
         renderItem={({ item: i, index: k }) => {
