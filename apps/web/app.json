@@ -1,0 +1,8 @@
+{
+  "expo": {
+    "name": "Nava", "slug": "nava-web", "scheme": "nava", "version": "1.0.0", "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png", "platforms": ["web"],
+    "web": { "bundler": "metro", "output": "single", "favicon": "./assets/icon.png", "name": "Nava", "backgroundColor": "#100F0D", "themeColor": "#100F0D" },
+    "plugins": ["expo-router", "expo-font"]
+  }
+}

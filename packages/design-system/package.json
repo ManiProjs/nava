@@ -1,0 +1,17 @@
+{
+  "name": "@nava/design-system",
+  "version": "1.0.0-dev",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "peerDependencies": {
+    "react": "*",
+    "react-native": "*",
+    "@expo/ui": "*"
+  },
+  "dependencies": {
+    "@expo/vector-icons": "^15.0.0",
+    "react-native-svg": "^15.16.2"
+  }
+}

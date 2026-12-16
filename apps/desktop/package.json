@@ -1,0 +1,8 @@
+{
+  "name": "@nava/desktop", "version": "1.0.0-dev", "private": true,
+  "scripts": {
+    "dev": "tauri dev", "build": "tauri build", "build:debug": "tauri build --debug",
+    "web": "bun run --cwd ../web build", "tauri": "tauri"
+  },
+  "devDependencies": { "@tauri-apps/cli": "^2.0.0" }
+}

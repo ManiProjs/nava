@@ -51,3 +51,12 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Nava 1.0 (Expo + Tauri monorepo)
+node_modules/
+.expo/
+dist/
+apps/*/ios/
+apps/*/android/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/

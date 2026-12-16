@@ -1,0 +1,21 @@
+{
+  "name": "@nava/web",
+  "version": "1.0.0-dev",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start --web",
+    "build": "expo export --platform web --output-dir dist",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@nava/api": "workspace:*",
+    "@nava/app": "workspace:*",
+    "@nava/player": "workspace:*",
+    "@nava/shared": "workspace:*",
+    "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/plugin-http": "^2.0.0",
+    "react-native-svg": "^15.16.2",
+    "@tauri-apps/plugin-dialog": "^2.0.0"
+  }
+}

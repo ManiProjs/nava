@@ -1,0 +1,2 @@
+{ "name": "@nava/state", "version": "1.0.0-dev", "private": true, "type": "module", "main": "src/index.ts", "types": "src/index.ts",
+  "dependencies": { "@nava/shared": "workspace:*", "@nava/api": "workspace:*", "@nava/core": "workspace:*", "@nava/player": "workspace:*", "@nava/recommendations": "workspace:*", "zustand": "^5.0.0" } }

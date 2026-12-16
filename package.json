@@ -1,0 +1,15 @@
+{
+  "name": "nava-monorepo",
+  "private": true,
+  "version": "1.0.0-dev",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "test": "bun test packages",
+    "typecheck": "bunx tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/react": "19",
+    "typescript": "^5.6.0"
+  }
+}
