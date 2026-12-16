@@ -51,7 +51,7 @@ export const Keys = {
   localTracks: "nava.local.tracks", localFolders: "nava.local.folders", librarySource: "nava.library-source.v1",
   flowHidden: "nava.flow.hidden-tracks.v1", flowArtistFeedback: "nava.flow.artist-feedback.v1",
   flowExcluded: "nava.flow.excluded-tracks.v1", flowProtected: "nava.flow.protected-tracks.v1",
-  recommendationDismissed: "nava.recommendations.dismissed", handoffSeen: "nava.handoff.seen", deviceName: "nava.device.name", deviceTag: "nava.device.tag",
+  recommendationDismissed: "nava.recommendations.dismissed", handoffSeen: "nava.handoff.seen", deviceName: "nava.device.name", deviceTag: "nava.device.tag", lastAccount: "nava.account.last",
   scrobbleEnabled: "nava.scrobble.enabled", scrobbleQueue: "nava.scrobble.pending.v1",
   offlineIndex: "nava.offline.index.v1", tasteProfile: "nava.taste-profile.v1",
   searchHistory: "nava.search.history.v1", flowPreferences: "nava.flow.preferences.v1", flowSession: "nava.flow.session.v1",

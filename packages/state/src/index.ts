@@ -95,7 +95,27 @@ export function createAppStore(deps: Deps) {
   let currentTrack: MusicTrack | null = null;
   const save = (k: string, v: unknown) => deps.storage.set(k, JSON.stringify(v));
 
-  return createStore<AppStore>()((set, get) => ({
+  const accountOf = (c: NavidromeCredentials) => `${c.username}@${c.baseUrl.trim().replace(/\/+$/, "")}`;
+
+  return createStore<AppStore>()((set, get) => {
+  /**
+   * Playlists, favorites and history stay on the device. What must not cross accounts: the sync snapshot (it would
+   * read the new server's differences as deletions), unsent plays, searches, and permission to upload.
+   */
+  async function forgetOtherAccount(c: NavidromeCredentials) {
+    const last = await deps.storage.get(Keys.lastAccount);
+    if (last === accountOf(c)) return;
+    await deps.storage.remove(Keys.syncState);
+    if (last) {
+      queue = new ScrobbleQueue();
+      await deps.storage.remove(Keys.scrobbleQueue);
+      await deps.storage.remove(Keys.handoffSeen);
+      set({ syncEnabled: false, searches: [], lastSync: null });
+      await save(Keys.syncEnabled, false); await save(Keys.searchHistory, []);
+    }
+    await deps.storage.set(Keys.lastAccount, accountOf(c));
+  }
+  return {
     offlineMode: false, guest: false, localFolders: [], localTracks: [], showLocal: false, localScan: { running: false, done: 0, total: 0, errors: [] },
     playback: defaultPlayback, deviceName: deps.defaultDeviceName ?? "Device", deviceTag: "0000", dismissedTracks: [], searches: [],
     ready: false, theme: "dark", reduceMotion: false, credentials: null, connection: "unknown", connectionError: null,
@@ -132,6 +152,8 @@ export function createAppStore(deps: Deps) {
         ready: true,
       });
       if (creds.success) {
+        // Installs from before this was recorded: whoever is signed in now is the account.
+        if (!(await s.get(Keys.lastAccount))) await s.set(Keys.lastAccount, accountOf(creds.data));
         apiClient = make(creds.data);
         set({ connection: "connecting" });
         try { await apiClient.connect(); set({ connection: "connected", connectionError: null, offlineMode: false }); void get().flushScrobbles(); void get().refreshLibrary(); }
@@ -148,6 +170,7 @@ export function createAppStore(deps: Deps) {
       set({ connection: "connecting", connectionError: null });
       try { await client.connect(); }
       catch (e) { set({ connection: "error", connectionError: (e as Error).message }); throw e; }
+      await forgetOtherAccount(creds);
       apiClient = client;
       await save(Keys.credentials, creds);
       set({ credentials: creds, connection: "connected" });
@@ -157,7 +180,8 @@ export function createAppStore(deps: Deps) {
     async signOut() {
       apiClient = null;
       await deps.storage.remove(Keys.credentials);
-      set({ credentials: null, connection: "unknown", library: [], offlineMode: false });
+      set({ credentials: null, connection: "unknown", library: [], offlineMode: false, lastSync: null });
+      await (deps.storage.saveLibrary ? deps.storage.saveLibrary([]) : saveLibraryChunked(deps.storage, [])).catch(() => {});
     },
 
     async refreshLibrary() {
@@ -323,7 +347,8 @@ export function createAppStore(deps: Deps) {
       await deps.storage.set(Keys.scrobbleQueue, queue.encode());
       return n;
     },
-  }));
+  };
+  });
 }
 
 export * from "./flow";

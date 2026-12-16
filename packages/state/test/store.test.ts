@@ -101,3 +101,25 @@ test("search history: newest first, no duplicates, capped, removable, and surviv
   await again.getState().clearSearches();
   expect(again.getState().searches).toEqual([]);
 });
+
+test("switching accounts never carries the old account's sync snapshot, queued plays or searches across", async () => {
+  const { store, storage } = setup(() => ok({}));
+  const a = store.getState();
+  await a.signIn(creds); await a.setSyncEnabled(true); await a.savePlaylist("Mine", ["s1"]); await a.addSearch("private");
+  await storage.set(Keys.syncState, JSON.stringify({ playlists: { Mine: ["s1"] }, favorites: ["s1"] }));
+  await storage.set(Keys.scrobbleQueue, JSON.stringify([{ id: "s1", at: 1 }]));
+
+  // the same account coming back keeps everything as it was
+  await a.signOut(); await a.signIn(creds);
+  expect(store.getState().syncEnabled).toBe(true);
+  expect(await storage.get(Keys.syncState)).not.toBeNull();
+
+  await a.signOut();
+  expect(await storage.get("nava.library.chunks") ?? "0").toBe("0"); // the old server's library is not kept on disk
+  await a.signIn({ ...creds, username: "someone-else" });
+  expect(store.getState().syncEnabled).toBe(false); // nothing is uploaded until they turn it on
+  expect(await storage.get(Keys.syncState)).toBeNull(); // so nothing can be read as "deleted on the server"
+  expect(await storage.get(Keys.scrobbleQueue) ?? "[]").toBe("[]"); // nothing left to send
+  expect(store.getState().searches).toEqual([]);
+  expect(store.getState().playlists).toEqual({ Mine: ["s1"] }); // on-device data is not destroyed
+});
