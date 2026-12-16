@@ -1,0 +1,4 @@
+{ "name": "@nava/app", "version": "1.0.0-dev", "private": true, "type": "module", "main": "src/index.ts", "types": "src/index.ts",
+  "peerDependencies": { "react": "*", "react-native": "*" },
+  "dependencies": { "@nava/shared": "workspace:*", "@nava/api": "workspace:*", "@nava/core": "workspace:*", "@nava/player": "workspace:*",
+    "@nava/state": "workspace:*", "@nava/database": "workspace:*", "@nava/design-system": "workspace:*", "@nava/recommendations": "workspace:*", "zustand": "^5.0.0" } }

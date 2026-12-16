@@ -1,0 +1,1 @@
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "types": ["bun"], "jsx": "react-native" }, "include": ["src", "app", "../../packages/*/src"] }
