@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { computeStats, filterTracks, groupAlbums, groupArtists, mostPlayedAlbums, smartPlaylists, startTimes, trackNote, discover, inAlbumOrder } from "../src/library";
+import { computeStats, filterTracks, groupAlbums, groupArtists, mostPlayedAlbums, smartPlaylists, startTimes, trackNote, discover, inAlbumOrder, carSections } from "../src/library";
 const T = (id: string, artist: string, album: string, title = id, duration = 120) => ({ id, title, artist, album, genre: "", duration });
 const lib = [T("1", "Björk", "Homogenic"), T("2", "Björk", "Homogenic"), T("3", "Beck", "Odelay"), T("4", "björk", "Vespertine")];
 test("groups are case-insensitive and sorted", () => {
@@ -72,11 +72,17 @@ test("discover: rows by artist, genre, time of day and neglected favorites", () 
   expect(d.because.map((r) => [r.artist, r.tracks.map((t) => t.id)])).toEqual([["A", ["a2", "a3"]]]);
   expect(d.aroundNow.map((t) => t.id)).toEqual(["a1"]);
   expect(d.favorites.map((t) => t.id)).toEqual(["b1"]);
-  expect(d.genres[0]).toEqual({ genre: "jazz", tracks: [lib[1], lib[2], lib[0]] });
+  expect(d.genres[0]).toEqual({ genre: "jazz", tracks: [lib[1]!, lib[2]!, lib[0]!] });
   expect(d.newArtists.map((t) => t.artist)).toEqual(["C"]);
 });
 
 test("inAlbumOrder: disc, then track number, unnumbered songs last by title", () => {
   const s = (id: string, disc: number | null, track: number | null) => ({ id, title: id, artist: "A", album: "L", genre: "", duration: 1, disc, track });
   expect(inAlbumOrder([s("z", null, null), s("d2", 2, 1), s("b", 1, 2), s("a", null, 1), s("c", null, null)]).map((t) => t.id)).toEqual(["a", "b", "d2", "c", "z"]);
+});
+
+test("car lists show favorites, recent plays and playlists, and skip what the library no longer has", () => {
+  const h = [ev("1", "Björk", "Homogenic", 1), ev("3", "Beck", "Odelay", 2), ev("1", "Björk", "Homogenic", 3)];
+  const s = carSections(lib, new Set(["2", "gone"]), { Mix: ["4", "gone"], Empty: ["gone"] }, h);
+  expect(s.map((x) => [x.title, x.tracks.map((t) => t.id)])).toEqual([["Favorites", ["2"]], ["Recently played", ["1", "3"]], ["Mix", ["4"]]]);
 });

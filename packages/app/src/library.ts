@@ -43,6 +43,19 @@ export function computeStats(history: ListeningEvent[], tracks: MusicTrack[], to
   };
 }
 
+export interface CarSection { id: string; title: string; tracks: MusicTrack[] }
+
+/** The lists a car screen offers: short, and only songs that can actually be played. */
+export function carSections(library: MusicTrack[], favorites: Set<string>, playlists: Record<string, string[]>, history: ListeningEvent[], limit = 100): CarSection[] {
+  const byId = new Map(library.map((t) => [t.id, t]));
+  const pick = (ids: Iterable<string>) => [...new Set(ids)].flatMap((id) => byId.get(id) ?? []).slice(0, limit);
+  return [
+    { id: "favorites", title: "Favorites", tracks: pick(favorites) },
+    { id: "recent", title: "Recently played", tracks: pick([...history].reverse().map((e) => e.id)) },
+    ...Object.entries(playlists).map(([name, ids]) => ({ id: `playlist:${name}`, title: name, tracks: pick(ids) })),
+  ].filter((s) => s.tracks.length);
+}
+
 /** Case-insensitive, multi-word AND match across title/artist/album, for offline/instant filtering. */
 export function filterTracks(tracks: MusicTrack[], q: string, limit = 200): MusicTrack[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);

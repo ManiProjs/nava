@@ -1,3 +1,26 @@
+# Nava v1.0.0
+
+Nava has been rebuilt with Expo for iOS and Android and Tauri for Windows, macOS and Linux.
+
+## What's new
+
+- **A new design** built around recommendations, with a Flow tab.
+- **Sleep timer** in the full player: 15, 30, 45 or 60 minutes, or the end of the song.
+- **CarPlay** support in the source (Favorites, Recently played, playlists). It is not enabled in the downloads, because Apple has to approve it first.
+
+## Changed since v0.2.0
+
+- **Android Auto is not available** in this version.
+- **Next and previous are missing from the phone lock screen**; play, pause and seek work there.
+- The app identifiers changed, so v1.0.0 installs alongside v0.2.0 instead of updating it. Sign in again after installing.
+
+## Downloads
+
+- The iOS `.ipa` is **unsigned**: sign it with your own Apple ID (for example with AltStore or Sideloadly) to install it.
+- The desktop builds are not code-signed, so macOS and Windows will warn on first launch.
+
+---
+
 # Nava v0.2.0
 
 This release brings Nava to the car, adds synchronized lyrics and smart playlists, and improves playback personalization and loudness handling.

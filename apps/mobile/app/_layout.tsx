@@ -12,6 +12,7 @@ import { createEngine } from "../src/engine";
 import { createStorage } from "../src/storage";
 import { createOfflineFiles } from "../src/offline-files";
 import { createLocalMusic } from "../src/local-music";
+import { createCar } from "../src/car";
 
 const ROUTES: Record<TabName, string> = { home: "/", search: "/search", flow: "/flow", library: "/library", playlists: "/playlists", favorites: "/library", stats: "/library" };
 
@@ -26,7 +27,7 @@ function App() {
   const insets = useSafeAreaInsets();
   const engine = useMemo(createEngine, []);
   const storage = useMemo(createStorage, []);
-  const services = useMemo(() => ({ offlineFiles: createOfflineFiles(), localMusic: createLocalMusic(), deviceName: Platform.OS === "ios" ? "iPhone" : "Android phone" }), []);
+  const services = useMemo(() => ({ offlineFiles: createOfflineFiles(), localMusic: createLocalMusic(), car: createCar(), deviceName: Platform.OS === "ios" ? "iPhone" : "Android phone" }), []);
   const onTab = useCallback((tab: TabName) => router.navigate(ROUTES[tab] as never), []);
   return (
     <NavaRoot engine={engine} storage={storage} services={services} platform={Platform.OS === "ios" ? "ios" : "android"} insets={insets} onTab={onTab}>

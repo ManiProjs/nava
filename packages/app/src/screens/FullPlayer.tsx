@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { FlatList, ScrollView, View, useWindowDimensions } from "react-native";
-import { Artwork, Button, Chip, IconButton, PlayButton, Slider, Text, fmtTime, fonts, layout, useTheme } from "@nava/design-system";
+import { Artwork, Button, Chip, IconButton, PlayButton, Select, Slider, Text, fmtTime, fonts, layout, useTheme } from "@nava/design-system";
 import { activeLine, fetchLyrics, type TrackLyrics } from "@nava/api";
 import type { MusicTrack } from "@nava/shared";
 import { useApp, useAppActions, useFlow, useFlowState, usePlayer, usePlayerState } from "../runtime";
@@ -67,6 +67,7 @@ export function FullPlayer({ initialPanel = "none" }: { initialPanel?: Panel }) 
           <FlowDetails track={t} />
           <Progress />
           <Controls compact />
+          <Sleep />
         </ScrollView>
         <View style={{ width: 1, backgroundColor: c.border, marginLeft: 28, marginRight: 24 }} />
         <View style={{ flex: 4 }}>{side}</View>
@@ -85,6 +86,7 @@ export function FullPlayer({ initialPanel = "none" }: { initialPanel?: Panel }) 
           <Progress />
           <Controls />
           {upNext}
+          <Sleep />
         </View>
       </ScrollView>
     );
@@ -104,6 +106,8 @@ export function FullPlayer({ initialPanel = "none" }: { initialPanel?: Panel }) 
         <Controls />
         <View style={{ height: 16 }} />
         {upNext}
+        <View style={{ height: 8 }} />
+        <Sleep />
       </ScrollView>
     );
   }
@@ -112,6 +116,22 @@ export function FullPlayer({ initialPanel = "none" }: { initialPanel?: Panel }) 
     <View style={{ flex: 1 }}>
       {header}
       <View style={{ flex: 1 }} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>{body}</View>
+    </View>
+  );
+}
+
+function Sleep() {
+  const p = usePlayer(); const { sleep } = usePlayerState(); const [open, setOpen] = useState(false);
+  const left = sleep?.kind === "at" ? Math.max(1, Math.ceil((sleep.at - Date.now()) / 60_000)) : 0;
+  const label = !sleep ? "Sleep timer" : sleep.kind === "track" ? "Stops after this song" : `Stops in ${left} min`;
+  return (
+    <View style={{ gap: 8, alignItems: "flex-start" }}>
+      <Chip label={label} active={!!sleep} onPress={() => setOpen(!open)} />
+      {open ? (
+        <Select label="Sleep timer" value={!sleep ? 0 : sleep.kind === "track" ? -1 : sleep.minutes}
+          options={[{ value: 0, label: "Off" }, ...[15, 30, 45, 60].map((v) => ({ value: v, label: `${v} min` })), { value: -1, label: "End of song" }]}
+          onChange={(v) => { p.setSleepTimer(v === 0 ? null : v === -1 ? "track" : v); setOpen(false); }} />
+      ) : null}
     </View>
   );
 }

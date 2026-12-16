@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import type { MusicTrack } from "@nava/shared";
 import {
   type AudioEngine, type EngineSnapshot, type RemoteCommands, PlayerController, emptyQueue, setQueue, nextIndex, prevIndex,
@@ -104,4 +104,29 @@ test("state snapshot is referentially stable until something changes (useSyncExt
   await c.playQueue(ids(2), 0);
   const a = c.state; expect(c.state).toBe(a);
   e.emit({ positionMs: 1000 }); expect(c.state).not.toBe(a); expect(c.state.positionMs).toBe(1000);
+});
+
+test("sleep timer pauses at its deadline, even if the JS timer was held back, and can be cancelled", async () => {
+  const e = new FakeEngine(); const c = new PlayerController(e, resolver);
+  await c.playQueue(ids(2), 0);
+  setSystemTime(new Date(1_000_000));
+  c.setSleepTimer(15);
+  expect(c.state.sleep).toEqual({ kind: "at", at: 1_000_000 + 15 * 60_000, minutes: 15 });
+  e.emit({ positionMs: 1000 }); expect(c.state.status).toBe("playing");
+  setSystemTime(new Date(1_000_000 + 15 * 60_000));
+  e.emit({ positionMs: 2000 }); await new Promise((r) => setTimeout(r, 0));
+  expect(c.state.status).toBe("paused");
+  expect(c.state.sleep).toBeNull();
+  c.setSleepTimer(15); c.setSleepTimer(null); expect(c.state.sleep).toBeNull();
+  setSystemTime();
+});
+
+test("sleep at end of track stops there and leaves the next song ready, paused", async () => {
+  const e = new FakeEngine(); const c = new PlayerController(e, resolver);
+  await c.playQueue(ids(2), 0);
+  c.setSleepTimer("track");
+  e.emit({ status: "ended" }); await new Promise((r) => setTimeout(r, 0));
+  expect(c.state.track!.id).toBe("t1");
+  expect(c.state.status).toBe("paused");
+  expect(c.state.sleep).toBeNull();
 });

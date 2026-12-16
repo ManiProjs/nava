@@ -5,7 +5,9 @@ import {
 } from "./queue";
 import { type AudioEngine, type EngineSnapshot, type PlayerSettings, type SourceResolver, defaultPlayerSettings, volumeFor } from "./engine";
 
-export interface PlayerState extends EngineSnapshot { queue: QueueState; track: MusicTrack | null }
+/** Stop at a time of day, or when the current song finishes. */
+export type SleepTimer = { kind: "at"; at: number; minutes: number } | { kind: "track" } | null;
+export interface PlayerState extends EngineSnapshot { queue: QueueState; track: MusicTrack | null; sleep: SleepTimer }
 
 /** Restart-vs-previous threshold: pressing previous after 3s restarts the track. */
 const RESTART_AFTER_MS = 3000;
@@ -21,6 +23,8 @@ export class PlayerController {
   private playToken = 0;
   /** Consecutive unplayable tracks skipped; prevents an infinite skip loop. */
   private failures = 0;
+  private sleep: SleepTimer = null;
+  private sleepHandle: ReturnType<typeof setTimeout> | null = null;
   onTrackStart?: (t: MusicTrack) => void;
   /** Fired for real user-driven changes (play, seek, skip, queue edits) — NOT for restore() or engine ticks. */
   onActivity?: () => void;
@@ -39,8 +43,8 @@ export class PlayerController {
   /** Referentially stable between changes (required by React's useSyncExternalStore). */
   get state(): PlayerState {
     const c = this.cache;
-    if (c && c.queue === this.q && c.status === this.snap.status && c.positionMs === this.snap.positionMs && c.durationMs === this.snap.durationMs && c.error === this.snap.error) return c;
-    return (this.cache = { ...this.snap, queue: this.q, track: current(this.q) });
+    if (c && c.queue === this.q && c.status === this.snap.status && c.positionMs === this.snap.positionMs && c.durationMs === this.snap.durationMs && c.error === this.snap.error && c.sleep === this.sleep) return c;
+    return (this.cache = { ...this.snap, queue: this.q, track: current(this.q), sleep: this.sleep });
   }
   subscribe(l: (s: PlayerState) => void): () => void { this.listeners.add(l); return () => this.listeners.delete(l); }
   private emit() { const s = this.state; this.listeners.forEach((l) => l(s)); }
@@ -50,6 +54,7 @@ export class PlayerController {
     this.snap = s;
     const t = current(this.q);
     if (t && s.status === "playing") { this.failures = 0; this.onProgress?.(s.positionMs, t); }
+    if (this.sleep?.kind === "at" && Date.now() >= this.sleep.at) void this.fallAsleep();
     if (s.status === "ended" && prev !== "ended") void this.handleEnded();
     else if (s.status === "error" && prev !== "error") void this.handleError();
     this.emit();
@@ -59,6 +64,12 @@ export class PlayerController {
     if (this.handlingEnd) return;
     this.handlingEnd = true;
     try {
+      if (this.sleep?.kind === "track") {
+        this.setSleepTimer(null);
+        const following = nextIndex(this.q, false);
+        if (following != null) await this.playIndex(following, { autoplay: false });
+        return;
+      }
       if (!this.settings.autoAdvance) { this.engine.setNowPlaying(null); return; }
       const n = nextIndex(this.q, true);
       if (n == null) { this.engine.setNowPlaying(null); return; }
@@ -71,6 +82,19 @@ export class PlayerController {
     if (this.failures >= Math.min(this.q.tracks.length, 5)) return; // give up; surface error state
     const n = nextIndex(this.q, false);
     if (n != null) await this.playIndex(n);
+  }
+
+  /** Minutes from now, "track" for the end of this song, or null to cancel. */
+  setSleepTimer(v: number | "track" | null) {
+    if (this.sleepHandle) clearTimeout(this.sleepHandle);
+    this.sleepHandle = null;
+    this.sleep = v == null ? null : v === "track" ? { kind: "track" } : { kind: "at", at: Date.now() + v * 60_000, minutes: v };
+    if (typeof v === "number") this.sleepHandle = setTimeout(() => void this.fallAsleep(), v * 60_000);
+    this.emit();
+  }
+  private async fallAsleep() {
+    this.setSleepTimer(null);
+    await this.pause();
   }
 
   async playQueue(tracks: MusicTrack[], startIndex = 0): Promise<void> {
@@ -148,7 +172,7 @@ export class PlayerController {
     if (t) this.engine.setVolume(volumeFor(t, this.settings));
     this.engine.setRate(this.settings.rate);
   }
-  dispose() { this.unsub(); this.engine.setRemoteCommands(null); this.engine.dispose(); this.listeners.clear(); }
+  dispose() { if (this.sleepHandle) clearTimeout(this.sleepHandle); this.unsub(); this.engine.setRemoteCommands(null); this.engine.dispose(); this.listeners.clear(); }
 }
 
 async function handleSkip(c: PlayerController) { await (c as unknown as { handleError(): Promise<void> }).handleError(); }

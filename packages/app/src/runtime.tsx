@@ -7,12 +7,19 @@ import { OfflineStore, type LocalMusicBackend, type OfflineFiles } from "@nava/c
 import type { FetchLike } from "@nava/api";
 import { Keys, isLocalTrack, type AppStorage, type MusicTrack } from "@nava/shared";
 import type { FlowState } from "@nava/recommendations";
+import { carSections } from "./library";
 
 export type NavaPlatform = "ios" | "android" | "web" | "desktop";
 export type AppFetch = FetchLike;
 
 /** Platform capabilities injected by each app shell. Missing = feature hidden. */
-export interface PlatformServices { offlineFiles?: OfflineFiles; localMusic?: LocalMusicBackend; deviceName?: string }
+export interface PlatformServices { offlineFiles?: OfflineFiles; localMusic?: LocalMusicBackend; deviceName?: string; car?: CarBridge }
+
+/** A car dashboard: it shows the lists it is given and reports which song was tapped. */
+export interface CarBridge {
+  publish(sections: { id: string; title: string; items: { title: string; subtitle: string }[] }[]): void;
+  onSelect(listener: (sectionId: string, index: number) => void): () => void;
+}
 
 type Store = ReturnType<typeof createAppStore>;
 interface Runtime { store: Store; player: PlayerController; platform: NavaPlatform; offline: OfflineStore | null; flow: FlowSession; sync: QueueSync; services: PlatformServices }
@@ -58,7 +65,15 @@ export function RuntimeProvider({ engine, storage, platform, fetch, services = N
     });
     rt.player.updateSettings({ replayGainEnabled: rt.store.getState().playback.replayGain, rate: rt.store.getState().playback.speed });
     
-    return () => { off = true; sub.remove(); unsubPrefs(); rt.sync.dispose(); rt.player.dispose(); };
+    const car = rt.services.car;
+    const lists = () => { const s = rt.store.getState(); return carSections(s.libraryTracks(), s.favorites, s.playlists, s.history); };
+    const publish = () => car?.publish(lists().map((l) => ({ id: l.id, title: l.title, items: l.tracks.map((t) => ({ title: t.title, subtitle: t.artist })) })));
+    publish();
+    const unsubCar = car && rt.store.subscribe((s, prev) => {
+      if (s.library !== prev.library || s.localTracks !== prev.localTracks || s.favorites !== prev.favorites || s.playlists !== prev.playlists || s.history !== prev.history) publish();
+    });
+    const unsubSelect = car?.onSelect((id, index) => { const l = lists().find((x) => x.id === id); if (l?.tracks[index]) void rt.player.playQueue(l.tracks, index); });
+    return () => { off = true; unsubCar?.(); unsubSelect?.(); sub.remove(); unsubPrefs(); rt.sync.dispose(); rt.player.dispose(); };
   }, [rt]);
   return <Ctx.Provider value={rt}>{children}</Ctx.Provider>;
 }

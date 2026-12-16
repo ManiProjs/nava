@@ -45,7 +45,9 @@ Legend: ✅ implemented **and automatically tested** · 🌐 verified end-to-end
 |---|---|---|---|
 | Playback engine | 🌐 HTMLAudioElement | 🟡 same engine in webview | 🟡 `expo-audio` (bundles; **not run**) |
 | Media keys / OS now-playing | 🟡 Media Session | 🟡 Media Session in webview | 🟡 lock-screen via `setActiveForLockScreen` |
-| Lock-screen **next/previous**, Android Auto browse tree | n/a | n/a | ❌ not exposed by `expo-audio`; needs a native module (e.g. react-native-track-player) in a dev build |
+| Lock-screen **next/previous** | n/a | n/a | ❌ not exposed by `expo-audio` |
+| CarPlay | n/a | n/a | 🟡 iOS, opt-in; needs Apple's entitlement; not yet tried in a car or simulator |
+| Android Auto browse tree | n/a | n/a | ❌ not implemented |
 | Credentials | IndexedDB (no keychain in browsers) | 🟡 OS keychain (Rust `keyring`) | 🟡 SecureStore |
 | Offline file store | 🌐 Cache API | 🟡 Cache API | 🟡 `expo-file-system/legacy` resumable downloads |
 | Local folders | 🟡 File System Access API / `<input webkitdirectory>` | 🟡 Rust walk and asset playback run; native folder dialog not exercised | 🟡 `Directory.pickDirectoryAsync` |
