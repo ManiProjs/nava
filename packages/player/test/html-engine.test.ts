@@ -54,3 +54,15 @@ test("a paused load (restore/handoff) settles as paused after loadstart/canplay,
   a.fire("canplay"); expect(last!.status).toBe("paused"); expect(a.currentTime).toBe(5);
   a.paused = true; a.fire("playing"); expect(last!.status).toBe("paused");
 });
+
+test("castPicker: null without a browser picker; opens Remote Playback or the AirPlay picker, and a dismissed picker is not an error", async () => {
+  const bare = new FakeAudio();
+  expect(new HtmlAudioEngine({ createAudio: () => bare, mediaSession: null }).castPicker()).toBeNull();
+  let prompts = 0;
+  const chrome = Object.assign(new FakeAudio(), { remote: { prompt: async () => { prompts++; throw new Error("dismissed"); } } });
+  const pick = new HtmlAudioEngine({ createAudio: () => chrome, mediaSession: null }).castPicker()!;
+  await pick(); expect(prompts).toBe(1);
+  let shown = 0;
+  const safari = Object.assign(new FakeAudio(), { webkitShowPlaybackTargetPicker: () => { shown++; } });
+  await new HtmlAudioEngine({ createAudio: () => safari, mediaSession: null }).castPicker()!(); expect(shown).toBe(1);
+});

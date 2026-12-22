@@ -43,6 +43,7 @@ function Header({ art, title, children, tracks, width }: { art: React.ReactNode;
   const missing = offline ? remote.filter((t) => !offline.has(t.id)) : [];
   const shuffle = () => { player.setShuffle(true); void player.playQueue(tracks, Math.floor(Math.random() * tracks.length)); };
   const play = () => { player.setShuffle(false); void player.playQueue(tracks, 0); };
+  const { track: playing } = usePlayerState();
   return (
     <View style={{ flexDirection: wide ? "row" : "column", alignItems: wide ? "flex-end" : "center", gap: wide ? 30 : 20 }}>
       {art}
@@ -52,6 +53,10 @@ function Header({ art, title, children, tracks, width }: { art: React.ReactNode;
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: wide ? "flex-start" : "center", gap: 10, marginTop: 6 }}>
           <Button title="Play" icon="play" disabled={!tracks.length} onPress={play} />
           <Button title="Shuffle" variant="outlined" icon="shuffle" disabled={tracks.length < 2} onPress={shuffle} />
+          {playing && tracks.length ? <>
+            <Button title="Play next" variant="text" icon="next" onPress={() => player.playNextAll(tracks)} />
+            <Button title="Add to queue" variant="text" icon="playlist" onPress={() => player.appendTracks(tracks)} />
+          </> : null}
           {offline && client && remote.length ? (missing.length
             ? <Button title={missing.length === remote.length ? "Download" : `Download ${missing.length} more`} variant="text" icon="download" onPress={() => void offline.downloadAll(missing, client)} />
             : <Button title="Remove downloads" variant="text" icon="download-done" onPress={() => void Promise.all(remote.map((t) => offline.remove(t.id)))} />) : null}

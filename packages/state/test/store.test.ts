@@ -123,3 +123,23 @@ test("switching accounts never carries the old account's sync snapshot, queued p
   expect(store.getState().searches).toEqual([]);
   expect(store.getState().playlists).toEqual({ Mine: ["s1"] }); // on-device data is not destroyed
 });
+
+test("accounts: sign-ins are kept, switching changes the active one, removing the active one signs out", async () => {
+  const lib = (who: string) => (p: string) => p === "getAlbumList2" ? ok({ albumList2: { album: [{ id: "a" }] } }) : p === "getAlbum" ? ok({ album: { song: [{ id: `${who}-1`, title: "T" }] } }) : ok({});
+  const { store, storage } = setup(lib("x"));
+  const other = { baseUrl: "https://n.example", username: "v", password: "q" };
+  await store.getState().signIn(creds); await store.getState().signIn(other);
+  expect(store.getState().accounts.map((a) => a.username).sort()).toEqual(["u", "v"]);
+  expect(store.getState().credentials?.username).toBe("v");
+  await store.getState().switchAccount("u@https://m.example");
+  expect(store.getState().credentials?.username).toBe("u"); expect(store.getState().accounts).toHaveLength(2);
+  // Adding the same account again does not duplicate it.
+  await store.getState().signIn(creds); expect(store.getState().accounts).toHaveLength(2);
+  await store.getState().removeAccount("v@https://n.example"); expect(store.getState().accounts.map((a) => a.username)).toEqual(["u"]);
+  expect(JSON.parse((await storage.get(Keys.accounts))!)).toHaveLength(1);
+  await store.getState().removeAccount("u@https://m.example");
+  expect(store.getState().credentials).toBeNull(); expect(store.getState().accounts).toEqual([]);
+  // A restart with only the old single sign-in saved picks it up as an account.
+  const old = setup(lib("y")); await old.storage.set(Keys.credentials, JSON.stringify(creds)); await old.store.getState().hydrate();
+  expect(old.store.getState().accounts.map((a) => a.username)).toEqual(["u"]);
+});

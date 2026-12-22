@@ -16,7 +16,7 @@ type Mode = "albums" | "artists";
 export function Library() {
   const { c } = useTheme(); const nav = useNav(); const a = useAppActions(); const svc = useServices();
   const libraryTracks = useApp((s) => s.libraryTracks); const server = useApp((s) => s.library); const local = useApp((s) => s.localTracks); const offlineMode = useApp((s) => s.offlineMode);
-  const signedIn = useApp((s) => !!s.credentials); const showLocal = useApp((s) => s.showLocal);
+  const signedIn = useApp((s) => !!s.credentials); const adding = useApp((s) => s.addingAccount); const showLocal = useApp((s) => s.showLocal);
   const library = useMemo(() => libraryTracks(), [libraryTracks, server, local, showLocal, offlineMode]);
   const loading = useApp((s) => s.libraryLoading);
   const refresh = useApp((s) => s.refreshLibrary);
@@ -36,7 +36,7 @@ export function Library() {
       </View>
 
       {showLocal && !library.length ? <EmptyState title="No local music yet" body="Import audio files or choose a folder. Your Navidrome library stays separate." action={svc.localMusic ? <ActionButton label="Add music" onPress={() => void addFolder()} /> : undefined} />
-        : !showLocal && !signedIn ? <LoginCard />
+        : !showLocal && (!signedIn || adding) ? <LoginCard />
         : loading && !library.length ? <ActivityIndicator color={c.lime} style={{ padding: 24 }} />
         : !library.length ? <EmptyState title="No Navidrome tracks" body="Refresh your server library or switch to local music." action={<ActionButton label="Refresh library" onPress={() => void refresh()} />} />
         : <>

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { computeStats, filterTracks, groupAlbums, groupArtists, mostPlayedAlbums, smartPlaylists, startTimes, trackNote, discover, inAlbumOrder, carSections } from "../src/library";
+import { computeStats, filterTracks, groupAlbums, groupArtists, mostPlayedAlbums, smartPlaylists, startTimes, trackNote, discover, inAlbumOrder, carSections, searchGroups } from "../src/library";
 const T = (id: string, artist: string, album: string, title = id, duration = 120) => ({ id, title, artist, album, genre: "", duration });
 const lib = [T("1", "Björk", "Homogenic"), T("2", "Björk", "Homogenic"), T("3", "Beck", "Odelay"), T("4", "björk", "Vespertine")];
 test("groups are case-insensitive and sorted", () => {
@@ -85,4 +85,24 @@ test("car lists show favorites, recent plays and playlists, and skip what the li
   const h = [ev("1", "Björk", "Homogenic", 1), ev("3", "Beck", "Odelay", 2), ev("1", "Björk", "Homogenic", 3)];
   const s = carSections(lib, new Set(["2", "gone"]), { Mix: ["4", "gone"], Empty: ["gone"] }, h);
   expect(s.map((x) => [x.title, x.tracks.map((t) => t.id)])).toEqual([["Favorites", ["2"]], ["Recently played", ["1", "3"]], ["Mix", ["4"]]]);
+});
+
+test("search groups: artists and albums match by name, whole-name and prefix matches first", () => {
+  const l = [...lib, T("5", "Beck Hansen", "Sea Change"), T("6", "Cibo Matto", "Becky")];
+  const r = searchGroups(l, "beck");
+  expect(r.artists.map((a) => a.artist)).toEqual(["Beck", "Beck Hansen"]);
+  expect(r.albums.map((a) => a.album)).toEqual(["Becky"]);
+  expect(searchGroups(l, "sea chan").albums.map((a) => a.album)).toEqual(["Sea Change"]);
+  expect(searchGroups(l, "homogenic").albums[0]!.tracks).toHaveLength(2);
+  expect(searchGroups(l, "  ")).toEqual({ artists: [], albums: [] });
+  expect(searchGroups(l, "zzz")).toEqual({ artists: [], albums: [] });
+});
+
+test("rediscover: three plays or more, nothing in the last 180 days, most played first", () => {
+  const now = 400 * 86_400_000, old = now - 200 * 86_400_000;
+  const tracks = [T("a", "A", "x"), T("b", "B", "y"), T("c", "C", "z"), T("d", "D", "w")];
+  const plays = [...Array(5).fill(0).map((_, i) => ev("a", "A", "x", old - i)), ...Array(3).fill(0).map((_, i) => ev("b", "B", "y", old - i)),
+    ...Array(3).fill(0).map((_, i) => ev("c", "C", "z", now - 1000 - i)), ev("d", "D", "w", old), ev("d", "D", "w", old - 1)];
+  expect(smartPlaylists(plays, tracks, new Set(), now).find((l) => l.id === "rediscover")?.tracks.map((t) => t.id)).toEqual(["a", "b"]);
+  expect(smartPlaylists([], tracks, new Set(), now).some((l) => l.id === "rediscover")).toBe(false);
 });

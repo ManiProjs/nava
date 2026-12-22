@@ -157,6 +157,8 @@ export class PlayerController {
   setRepeat(m: RepeatMode) { this.q = setRepeat(this.q, m); this.emit(); }
   cycleRepeat() { this.q = cycleRepeat(this.q); this.emit(); }
   playNext(t: MusicTrack) { this.onActivity?.(); this.q = playNext(this.q, t); this.emit(); }
+  /** A whole album or playlist right after the current song, in its own order. */
+  playNextAll(ts: MusicTrack[]) { this.onActivity?.(); for (const t of [...ts].reverse()) this.q = playNext(this.q, t); this.emit(); }
   enqueue(t: MusicTrack) { this.onActivity?.(); this.q = enqueue(this.q, t); this.emit(); }
   move(from: number, to: number) { this.onActivity?.(); this.q = move(this.q, from, to); this.emit(); }
   async removeAt(i: number) {

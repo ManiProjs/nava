@@ -15,7 +15,7 @@ export const tauriFetch: FetchLike = async (url, init) => {
 export function desktopStorage(): AppStorage {
   const invoke = async <T,>(cmd: string, args: Record<string, unknown>) => (await import("@tauri-apps/api/core")).invoke<T>(cmd, args);
   return idbStorage({
-    keys: new Set<string>([Keys.credentials]),
+    keys: new Set<string>([Keys.credentials, Keys.accounts]),
     get: (key) => invoke<string | null>("secret_get", { key }),
     set: (key, value) => invoke<void>("secret_set", { key, value }),
     remove: (key) => invoke<void>("secret_delete", { key }),

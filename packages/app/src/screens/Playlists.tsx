@@ -4,7 +4,7 @@ import { Artwork, Button, Chip, EmptyState, Field, IconButton, Text, fonts, fmtT
 import type { MusicTrack } from "@nava/shared";
 import { isLocalId } from "@nava/core";
 import { filterTracks, smartPlaylists } from "../library";
-import { useApp, useAppActions, useOffline, usePlayer } from "../runtime";
+import { useApp, useAppActions, useOffline, usePlayer, usePlayerState } from "../runtime";
 import { useArtwork } from "../hooks";
 import { dragRegion, useNav } from "../nav";
 import { Page, PageTitle, Track } from "./common";
@@ -57,7 +57,7 @@ export function Playlists() {
 
 const PREVIEW = 20;
 function PlaylistCard({ name, ids, byId, nameTaken }: { name: string; ids: string[]; byId: Map<string, MusicTrack>; nameTaken: (n: string) => string | null }) {
-  const { c } = useTheme(); const player = usePlayer(); const actions = useAppActions(); const nav = useNav();
+  const { c } = useTheme(); const player = usePlayer(); const actions = useAppActions(); const nav = useNav(); const { track: playing } = usePlayerState();
   const offline = useOffline(); const client = useApp((s) => s.client)();
   const [renaming, setRenaming] = useState(false); const [expanded, setExpanded] = useState(false);
   const confirm = useConfirm();
@@ -78,6 +78,7 @@ function PlaylistCard({ name, ids, byId, nameTaken }: { name: string; ids: strin
         <IconButton icon="edit" label="Rename playlist" onPress={() => setRenaming(true)} />
         <IconButton icon="play" label="Play playlist" disabled={!tracks.length} onPress={() => void player.playQueue(tracks, 0)} />
         <IconButton icon="shuffle" label="Shuffle playlist" disabled={tracks.length < 2} onPress={() => { player.setShuffle(true); void player.playQueue(tracks, Math.floor(Math.random() * tracks.length)); }} />
+        {playing && tracks.length ? <IconButton icon="queue" label="Add playlist to queue" onPress={() => player.appendTracks(tracks)} /> : null}
         {offline && client && remote.length ? (have === remote.length
           ? <IconButton icon="download-done" label="Remove downloads" active onPress={() => void Promise.all(remote.map((t) => offline.remove(t.id)))} />
           : <IconButton icon="download" label={`Download ${remote.length - have} tracks`} onPress={() => void offline.downloadAll(remote.filter((t) => !offline.has(t.id)), client)} />) : null}

@@ -15,6 +15,12 @@ Nava is a cross-platform music player for [Navidrome](https://www.navidrome.org/
 - **Offline downloads** — download tracks, albums, artists, playlists or all favorites. Downloaded music plays with no connection, and Nava opens with your downloads if the server is unreachable.
 - **Server sync** — playlists and favorites are merged both ways with your Navidrome account, so changes on one device appear on the others. Local files stay on the device.
 - **Scrobbling** — listens (half a track or four minutes) are sent to Navidrome, and so to any Last.fm or ListenBrainz linked to it. Listens made offline are queued and sent later.
+- **Search** — finds songs, and also artists and albums, which open straight to their page.
+- **Lyrics** — synced lyrics from your Navidrome server (embedded tags or `.lrc` files), with LRCLIB as the fallback.
+- **Now playing backdrop** — a slow, blurred wash of the cover colors behind the player. It pauses with the music and stops with reduced motion.
+- **Several accounts** — keep more than one server sign-in and switch between them from Settings.
+- **Cast and AirPlay** — send playback to a Chromecast or AirPlay speaker from the player (iOS AirPlay, and Chrome, Edge or Safari on web and desktop).
+- **Android Auto** — browse Favorites, Recently played and playlists from the car display, with transport controls.
 - **Desktop shortcuts** — Space, arrow keys, media keys, `L` to like, `S`/`R` for shuffle/repeat, `/` for search, `?` for the full list.
 - **Preferences** — adjust reduced motion, automatic track advancement, and the player visualizer.
 - **Cross-platform Flutter app** — platform folders are included for Android, iOS, Linux, macOS, Windows, and web.

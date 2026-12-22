@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { FlatList, ScrollView, View, useWindowDimensions } from "react-native";
 import { Artwork, Button, Chip, IconButton, PlayButton, Select, Slider, Text, fmtTime, fonts, layout, useTheme } from "@nava/design-system";
-import { activeLine, fetchLyrics, type TrackLyrics } from "@nava/api";
-import type { MusicTrack } from "@nava/shared";
-import { useApp, useAppActions, useFlow, useFlowState, usePlayer, usePlayerState } from "../runtime";
+import { activeLine, findLyrics, type TrackLyrics } from "@nava/api";
+import { isLocalTrack, type MusicTrack } from "@nava/shared";
+import { useApp, useAppActions, useFlow, useFlowState, usePlayer, usePlayerState, useServices } from "../runtime";
 import { useArtwork } from "../hooks";
 import { dragRegion, useNav } from "../nav";
 import { NameDialog } from "./dialogs";
 import { Heart } from "./common";
+import { Backdrop } from "./Backdrop";
 
 type Panel = "none" | "queue" | "lyrics";
 
@@ -16,8 +17,9 @@ export function FullPlayer({ initialPanel = "none" }: { initialPanel?: Panel }) 
   const { width, height } = useWindowDimensions();
   const s = usePlayerState(); const fs = useFlowState();
   const [panel, setPanel] = useState<Panel>(initialPanel);
-  const t = s.track;
+  const t = s.track; const cast = useServices().cast;
   const art = useArtwork(t, 800);
+  const wash = useArtwork(t, 64);
   useEffect(() => setPanel(initialPanel), [initialPanel]);
   // Sized from the space the player really gets (an iOS sheet is shorter than the window).
   const [box, setBox] = useState({ w: width, h: height - 70 });
@@ -29,11 +31,12 @@ export function FullPlayer({ initialPanel = "none" }: { initialPanel?: Panel }) 
   const open = (of: "album" | "artist") => () => nav.open({ kind: "collection", of, track: t });
   const header = (
     <View {...dragRegion} style={{ height: 70, flexDirection: "row", alignItems: "center", paddingRight: wide ? 22 : 10, paddingLeft: nav.titleInset || (wide ? 22 : 10) }}>
-      <View style={{ width: 80, alignItems: "flex-start" }}><IconButton icon="back" size={30} label="Close now playing" onPress={nav.close} /></View>
+      <View style={{ width: 120, alignItems: "flex-start" }}><IconButton icon="back" size={30} label="Close now playing" onPress={nav.close} /></View>
       <View style={{ flex: 1, alignItems: "center" }}>
         {fs.active ? <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: c.lime }}>Nava Flow</Text> : null}
       </View>
-      <View style={{ width: 80, flexDirection: "row", justifyContent: "flex-end" }}>
+      <View style={{ width: 120, flexDirection: "row", justifyContent: "flex-end", alignItems: "center" }}>
+        {cast?.Button ? <cast.Button size={26} color={c.text} /> : cast?.pick ? <IconButton icon="cast" label="Play on another device" onPress={cast.pick} /> : null}
         <IconButton icon="lyrics" label="Show lyrics" active={panel === "lyrics"} onPress={() => setPanel(panel === "lyrics" ? "none" : "lyrics")} />
         <IconButton icon="more" label="More player options" onPress={() => nav.open({ kind: "menu", track: t })} />
       </View>
@@ -114,6 +117,7 @@ export function FullPlayer({ initialPanel = "none" }: { initialPanel?: Panel }) 
 
   return (
     <View style={{ flex: 1 }}>
+      <Backdrop uri={wash} playing={s.status === "playing"} />
       {header}
       <View style={{ flex: 1 }} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>{body}</View>
     </View>
@@ -241,13 +245,14 @@ function QueueArt({ track }: { track: MusicTrack }) {
 
 function Lyrics({ track, onClose, onQueue }: { track: MusicTrack; onClose: () => void; onQueue: () => void }) {
   const { c } = useTheme(); const p = usePlayer(); const { positionMs } = usePlayerState();
+  const client = useApp((x) => x.client)();
   const [lyrics, setLyrics] = useState<TrackLyrics | null | "loading">("loading");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let off = false; setLyrics("loading");
-    fetchLyrics(track).then((l) => !off && setLyrics(l)).catch(() => !off && setLyrics(null));
+    findLyrics(track, isLocalTrack(track) ? null : client, { refresh: attempt > 0 }).then((l) => !off && setLyrics(l)).catch(() => !off && setLyrics(null));
     return () => { off = true; };
-  }, [track.id, attempt]);
+  }, [track.id, client, attempt]);
   const active = lyrics && lyrics !== "loading" ? activeLine(lyrics, positionMs) : -1;
   const from = Math.max(0, active - 3);
   return (

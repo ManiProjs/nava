@@ -94,6 +94,21 @@ export class HtmlAudioEngine implements AudioEngine {
     set("seekto", c && ((d) => { if (d?.seekTime != null) c.seek(d.seekTime * 1000); }));
     set("stop", c && (() => c.stop()));
   }
+  /**
+   * Opens the browser's own device picker, so this player can send its sound to a Chromecast, an AirPlay speaker or a TV.
+   * Null where the browser has none (Firefox, most Linux webviews). Chrome and Edge use the Remote Playback API, Safari its AirPlay picker.
+   */
+  castPicker(): (() => Promise<void>) | null {
+    const a = this.a as unknown as { remote?: { prompt(): Promise<void> }; webkitShowPlaybackTargetPicker?: () => void; disableRemotePlayback?: boolean };
+    if (!a.remote?.prompt && !a.webkitShowPlaybackTargetPicker) return null;
+    a.disableRemotePlayback = false;
+    return async () => {
+      try {
+        if (a.remote?.prompt) await a.remote.prompt();
+        else a.webkitShowPlaybackTargetPicker!();
+      } catch { /* closed without choosing, or no device nearby */ }
+    };
+  }
   subscribe(f: (s: EngineSnapshot) => void) { this.l.add(f); return () => { this.l.delete(f); }; }
   dispose() { this.a.pause(); this.l.clear(); }
 }

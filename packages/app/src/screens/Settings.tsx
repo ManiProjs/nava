@@ -27,6 +27,30 @@ function Row({ title, sub, children, danger }: { title: string; sub?: string; ch
   );
 }
 
+/** Saved server accounts: tap one to switch to it. Only shown once there is something to switch between. */
+function Accounts({ onAdd }: { onAdd: () => void }) {
+  const a = useAppActions(); const accounts = useApp((s) => s.accounts); const active = useApp((s) => s.credentials);
+  const [busy, setBusy] = useState<string | null>(null); const [err, setErr] = useState<string | null>(null);
+  if (!active) return null;
+  const id = (x: { username: string; baseUrl: string }) => `${x.username}@${x.baseUrl.trim().replace(/\/+$/, "")}`;
+  const go = async (to: string) => { setBusy(to); setErr(null); try { await a.switchAccount(to); } catch (e) { setErr((e as Error).message); } finally { setBusy(null); } };
+  return (
+    <View>
+      {accounts.map((x) => {
+        const on = id(x) === id(active);
+        return (
+          <Row key={id(x)} title={x.username} sub={`${x.baseUrl.replace(/^https?:\/\//, "")}${on ? " · signed in" : ""}`}>
+            {on ? null : <Chip label={busy === id(x) ? "Switching…" : "Switch"} onPress={() => void go(id(x))} />}
+            {on ? null : <IconButton icon="close" size={18} label={`Remove ${x.username} on ${x.baseUrl}`} onPress={() => void a.removeAccount(id(x))} />}
+          </Row>
+        );
+      })}
+      {err ? <Text variant="caption" style={{ color: "#FF8585" }} accessibilityLiveRegion="polite">{err}</Text> : null}
+      <View style={{ alignItems: "flex-start", marginBottom: 4 }}><Chip icon="person" label="Add account" onPress={onAdd} /></View>
+    </View>
+  );
+}
+
 export function Settings() {
   const { c } = useTheme(); const nav = useNav(); const platform = usePlatform();
   const a = useAppActions(); const svc = useServices(); const offline = useOffline(); const flow = useFlow(); const fs = useFlowState();
@@ -75,6 +99,7 @@ export function Settings() {
           {scan.errors.slice(0, 3).map((e, i) => <Text key={i} variant="caption" style={{ color: c.danger }}>{e}</Text>)}
         </View>
       ) : null}
+      <Accounts onAdd={() => { nav.close(); nav.go("library"); a.setAddingAccount(true); }} />
       <Row title="Server connection" sub={creds ? `${creds.username} @ ${creds.baseUrl} · ${conn}` : "Connect to a Navidrome server"}>
         {!creds ? <IconButton icon="arrow-forward" label="Connect Navidrome" onPress={() => { nav.close(); nav.go("library"); }} /> : null}
       </Row>

@@ -1,3 +1,22 @@
+# Nava (next)
+
+## What's new
+
+- **Search finds artists and albums**, not just songs.
+- **Now playing backdrop**: the cover's colors drift slowly behind the player. Off with "Reduce animations".
+- **Lyrics from your Navidrome server** come first (tags or `.lrc` files); LRCLIB fills in when the server has none.
+- **Several accounts**: Settings lists every server you have signed in to, with one-tap switching and "Add account".
+- **Cast and AirPlay**: a device button in the player. AirPlay on iOS; Chromecast and AirPlay on web and desktop where the browser supports them.
+- **Android Auto** is back: browse Favorites, Recently played and playlists, with play, pause, skip and seek.
+- **Play next / Add to queue** for a whole album or playlist, and a **Rediscover** smart playlist of songs you once played a lot.
+
+## Known limits
+
+- Chromecast from the Android app is not included yet.
+- Android Auto needs the app to have been opened once since the phone started, and sideloaded builds need Android Auto's developer mode.
+
+---
+
 # Nava v1.0.0
 
 Nava has been rebuilt with Expo for iOS and Android and Tauri for Windows, macOS and Linux.

@@ -26,6 +26,10 @@ export interface AppState {
   theme: ThemeName;
   reduceMotion: boolean;
   credentials: NavidromeCredentials | null;
+  /** Every server sign-in kept on this device, so one tap switches between them. Includes the active one. */
+  accounts: NavidromeCredentials[];
+  /** The sign-in form is open to add another account while one is still signed in. */
+  addingAccount: boolean;
   connection: ConnectionStatus;
   connectionError: string | null;
   library: MusicTrack[];
@@ -61,6 +65,9 @@ export interface AppActions {
   hydrate(): Promise<void>;
   signIn(c: NavidromeCredentials): Promise<void>;
   signOut(): Promise<void>;
+  switchAccount(id: string): Promise<void>;
+  removeAccount(id: string): Promise<void>;
+  setAddingAccount(v: boolean): void;
   refreshLibrary(): Promise<void>;
   setTheme(t: ThemeName): Promise<void>;
   setReduceMotion(v: boolean): Promise<void>;
@@ -79,6 +86,8 @@ export interface AppActions {
 }
 
 export type AppStore = AppState & AppActions;
+/** One account on one server: `name@https://server`. */
+export const accountId = (c: NavidromeCredentials) => `${c.username}@${c.baseUrl.trim().replace(/\/+$/, "")}`;
 export interface Deps { offline?: OfflineStore; localMusic?: LocalMusicBackend; defaultDeviceName?: string; storage: AppStorage; now?: () => number; makeClient?: (c: NavidromeCredentials) => NavidromeClient; fetch?: FetchLike }
 
 const parse = <T,>(raw: string | null, fallback: T): T => { try { return raw ? (JSON.parse(raw) as T) : fallback; } catch { return fallback; } };
@@ -95,7 +104,8 @@ export function createAppStore(deps: Deps) {
   let currentTrack: MusicTrack | null = null;
   const save = (k: string, v: unknown) => deps.storage.set(k, JSON.stringify(v));
 
-  const accountOf = (c: NavidromeCredentials) => `${c.username}@${c.baseUrl.trim().replace(/\/+$/, "")}`;
+  const accountOf = accountId;
+  const withAccount = (list: NavidromeCredentials[], c: NavidromeCredentials) => [...list.filter((a) => accountOf(a) !== accountOf(c)), c];
 
   return createStore<AppStore>()((set, get) => {
   /**
@@ -118,7 +128,7 @@ export function createAppStore(deps: Deps) {
   return {
     offlineMode: false, guest: false, localFolders: [], localTracks: [], showLocal: false, localScan: { running: false, done: 0, total: 0, errors: [] },
     playback: defaultPlayback, deviceName: deps.defaultDeviceName ?? "Device", deviceTag: "0000", dismissedTracks: [], searches: [],
-    ready: false, theme: "dark", reduceMotion: false, credentials: null, connection: "unknown", connectionError: null,
+    ready: false, theme: "dark", reduceMotion: false, credentials: null, accounts: [], addingAccount: false, connection: "unknown", connectionError: null,
     library: [], libraryLoading: false, favorites: new Set(), playlists: {}, history: [],
     scrobbleEnabled: true, syncEnabled: false, lastSync: null,
 
@@ -133,7 +143,10 @@ export function createAppStore(deps: Deps) {
       const theme = parse<ThemeName>(await s.get(Keys.theme), "dark");
       const creds = CredentialsSchema.safeParse(parse(await s.get(Keys.credentials), null));
       queue = ScrobbleQueue.decode(await s.get(Keys.scrobbleQueue));
+      let accounts = parse<unknown[]>(await s.get(Keys.accounts), []).flatMap((a) => { const r = CredentialsSchema.safeParse(a); return r.success ? [r.data] : []; });
+      if (creds.success) accounts = withAccount(accounts, creds.data); // installs from before accounts were kept
       set({
+        accounts,
         theme: ["dark", "amoled", "light"].includes(theme) ? theme : "dark",
         reduceMotion: parse(await s.get(Keys.reduceMotion), false),
         favorites: new Set(parse<string[]>(await s.get(Keys.favorites), [])),
@@ -171,18 +184,39 @@ export function createAppStore(deps: Deps) {
       try { await client.connect(); }
       catch (e) { set({ connection: "error", connectionError: (e as Error).message }); throw e; }
       await forgetOtherAccount(creds);
+      const before = get().credentials;
       apiClient = client;
-      await save(Keys.credentials, creds);
-      set({ credentials: creds, connection: "connected" });
+      const accounts = withAccount(get().accounts, creds);
+      await save(Keys.credentials, creds); await save(Keys.accounts, accounts);
+      // Another account's songs must not linger while this one's library loads.
+      set({ credentials: creds, accounts, addingAccount: false, connection: "connected", ...(before && accountOf(before) !== accountOf(creds) ? { library: [], offlineMode: false, lastSync: null } : null) });
       await get().refreshLibrary();
     },
 
     async signOut() {
       apiClient = null;
-      await deps.storage.remove(Keys.credentials);
-      set({ credentials: null, connection: "unknown", library: [], offlineMode: false, lastSync: null });
+      const gone = get().credentials;
+      const accounts = gone ? get().accounts.filter((a) => accountOf(a) !== accountOf(gone)) : get().accounts;
+      await deps.storage.remove(Keys.credentials); await save(Keys.accounts, accounts);
+      set({ credentials: null, accounts, addingAccount: false, connection: "unknown", library: [], offlineMode: false, lastSync: null });
       await (deps.storage.saveLibrary ? deps.storage.saveLibrary([]) : saveLibraryChunked(deps.storage, [])).catch(() => {});
     },
+
+    /** Signs in again with a saved account. The one being left stays saved. */
+    async switchAccount(id) {
+      const c = get().accounts.find((a) => accountOf(a) === id);
+      if (!c || (get().credentials && accountOf(get().credentials!) === id)) return;
+      await get().signIn(c);
+    },
+
+    async removeAccount(id) {
+      const active = get().credentials;
+      if (active && accountOf(active) === id) { await get().signOut(); return; }
+      const accounts = get().accounts.filter((a) => accountOf(a) !== id);
+      await save(Keys.accounts, accounts); set({ accounts });
+    },
+
+    setAddingAccount(v) { set({ addingAccount: v }); },
 
     async refreshLibrary() {
       if (!apiClient) return;

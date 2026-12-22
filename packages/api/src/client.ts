@@ -1,5 +1,6 @@
 import { md5 } from "js-md5";
 import { z } from "zod";
+import { lyricsFromStructured, type TrackLyrics } from "./lyrics";
 import {
   type MusicTrack, type NavidromeCredentials, type ServerPlaylist, trackFromSubsonic,
 } from "@nava/shared";
@@ -147,6 +148,12 @@ export class NavidromeClient {
   }
   async star(ids: Iterable<string>): Promise<void> { const l = [...ids]; if (l.length) await this.request("star", { id: l }); }
   async unstar(ids: Iterable<string>): Promise<void> { const l = [...ids]; if (l.length) await this.request("unstar", { id: l }); }
+
+  /** OpenSubsonic: the lyrics Navidrome holds for a song, or null. Servers without the call answer with an error. */
+  async getLyricsBySongId(id: string): Promise<TrackLyrics | null> {
+    const r = await this.request("getLyricsBySongId", { id });
+    return lyricsFromStructured(arr(rec(r.lyricsList)?.structuredLyrics) as Parameters<typeof lyricsFromStructured>[0]);
+  }
 
   /** Every artist in one call; `coverArt` is what `coverArtUrl` takes to show their picture. */
   async getArtists(): Promise<ServerArtist[]> {

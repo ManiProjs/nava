@@ -46,3 +46,44 @@ export async function fetchLyrics(
   if (j.plainLyrics) return parseLrc(j.plainLyrics);
   return null;
 }
+
+interface Structured { synced?: boolean; offset?: number; line?: { start?: number; value?: string }[] }
+
+/**
+ * Lyrics as OpenSubsonic's getLyricsBySongId gives them: several versions (languages, synced or not).
+ * A synced version wins; `offset` shifts every line, as the spec says.
+ */
+export function lyricsFromStructured(list: Structured[]): TrackLyrics | null {
+  const usable = list.filter((l) => l.line?.some((x) => (x.value ?? "").trim()));
+  const pick = usable.find((l) => l.synced) ?? usable[0];
+  if (!pick?.line) return null;
+  if (pick.synced) {
+    const shift = pick.offset ?? 0;
+    const lines = pick.line.filter((x) => typeof x.start === "number")
+      .map((x) => ({ timeMs: Math.max(0, x.start! + shift), text: (x.value ?? "").trim() })).sort((a, b) => a.timeMs - b.timeMs);
+    if (lines.length) return { synced: true, lines };
+  }
+  return { synced: false, lines: pick.line.map((x) => ({ timeMs: null, text: (x.value ?? "").trim() })) };
+}
+
+export interface LyricsSource { getLyricsBySongId?(id: string): Promise<TrackLyrics | null> }
+const found = new Map<string, TrackLyrics | null>();
+
+/**
+ * Lyrics for a song: what the Navidrome server has first (tags or an .lrc next to the file), then LRCLIB.
+ * Answers are kept for the session, but a failure is not, so a refresh tries again.
+ */
+export async function findLyrics(
+  t: { id: string; title: string; artist: string; album: string; duration: number },
+  server: LyricsSource | null,
+  { f = fetch, refresh = false }: { f?: typeof fetch; refresh?: boolean } = {},
+): Promise<TrackLyrics | null> {
+  if (!refresh && found.has(t.id)) return found.get(t.id)!;
+  let out: TrackLyrics | null = null;
+  try { out = (await server?.getLyricsBySongId?.(t.id)) ?? null; } catch { /* an older server has no such call */ }
+  if (!out) {
+    try { out = await fetchLyrics(t, f); } catch { return null; }
+  }
+  found.set(t.id, out);
+  return out;
+}

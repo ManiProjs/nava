@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Tells Android Auto that Nava is a media app. -->
+    <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/nava_car_app_desc" />
+    <!-- Android Auto binds to this to browse the lists and drive the player. -->
+    <service android:name="expo.modules.navacar.NavaCarService" android:exported="true">
+      <intent-filter>
+        <action android:name="android.media.browse.MediaBrowserService" />
+      </intent-filter>
+    </service>
+  </application>
+</manifest>

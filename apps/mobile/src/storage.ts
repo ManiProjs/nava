@@ -20,7 +20,7 @@ function driver(open: Promise<SQLiteDatabase>): SqlDriver {
   };
 }
 
-const secureKeys = new Set<string>([Keys.credentials]);
+const secureKeys = new Set<string>([Keys.credentials, Keys.accounts]);
 const secureId = (k: string) => k.replace(/[^A-Za-z0-9._-]/g, "_");
 
 export function createStorage(): AppStorage {

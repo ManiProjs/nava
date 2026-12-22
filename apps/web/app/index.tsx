@@ -14,8 +14,14 @@ export default function Index() {
     offlineFiles: createBrowserOfflineFiles(desktop ? tauriFetch : undefined),
     localMusic: desktop ? createDesktopLocalMusic() : createLocalMusic(),
     deviceName: deviceName(desktop),
-  }), [desktop]);
+    cast: castFrom(engine),
+  }), [desktop, engine]);
   return <NavaApp services={services} engine={engine} storage={storage} platform={desktop ? "desktop" : "web"} fetch={desktop ? tauriFetch : undefined} />;
+}
+
+function castFrom(engine: HtmlAudioEngine) {
+  const pick = engine.castPicker();
+  return pick ? { pick: () => void pick() } : undefined;
 }
 
 function deviceName(desktop: boolean): string {

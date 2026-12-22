@@ -13,13 +13,27 @@ export type NavaPlatform = "ios" | "android" | "web" | "desktop";
 export type AppFetch = FetchLike;
 
 /** Platform capabilities injected by each app shell. Missing = feature hidden. */
-export interface PlatformServices { offlineFiles?: OfflineFiles; localMusic?: LocalMusicBackend; deviceName?: string; car?: CarBridge }
+export interface PlatformServices { offlineFiles?: OfflineFiles; localMusic?: LocalMusicBackend; deviceName?: string; car?: CarBridge; cast?: CastBridge }
+
+/** Sending the sound to another device (Chromecast, AirPlay). Absent where the platform has no way to. */
+export interface CastBridge {
+  /** Opens the system's device picker. */
+  pick?(): void;
+  /** A native picker button that draws and handles itself (the iOS AirPlay button). Used instead of `pick`. */
+  Button?: React.ComponentType<{ size: number; color: string }>;
+}
 
 /** A car dashboard: it shows the lists it is given and reports which song was tapped. */
 export interface CarBridge {
   publish(sections: { id: string; title: string; items: { title: string; subtitle: string }[] }[]): void;
   onSelect(listener: (sectionId: string, index: number) => void): () => void;
+  /** Android Auto: what the car's player shows. `null` when nothing is loaded. */
+  setPlayback?(s: CarPlayback | null): void;
+  /** Android Auto: the buttons pressed on the car's player. */
+  onCommand?(listener: (command: CarCommand, positionMs?: number) => void): () => void;
 }
+export interface CarPlayback { title: string; artist: string; album: string; durationMs: number; positionMs: number; playing: boolean }
+export type CarCommand = "play" | "pause" | "next" | "previous" | "seek";
 
 type Store = ReturnType<typeof createAppStore>;
 interface Runtime { store: Store; player: PlayerController; platform: NavaPlatform; offline: OfflineStore | null; flow: FlowSession; sync: QueueSync; services: PlatformServices }
@@ -73,7 +87,21 @@ export function RuntimeProvider({ engine, storage, platform, fetch, services = N
       if (s.library !== prev.library || s.localTracks !== prev.localTracks || s.favorites !== prev.favorites || s.playlists !== prev.playlists || s.history !== prev.history) publish();
     });
     const unsubSelect = car?.onSelect((id, index) => { const l = lists().find((x) => x.id === id); if (l?.tracks[index]) void rt.player.playQueue(l.tracks, index); });
-    return () => { off = true; unsubCar?.(); unsubSelect?.(); sub.remove(); unsubPrefs(); rt.sync.dispose(); rt.player.dispose(); };
+    // The car's player: its title and buttons follow ours. Position goes over only when it jumps, not every tick.
+    let sent: { id: string | null; playing: boolean; at: number } = { id: null, playing: false, at: -1e9 };
+    const unsubState = car?.setPlayback ? rt.player.subscribe((st) => {
+      const playing = st.status === "playing" || st.status === "loading";
+      const same = st.track?.id === sent.id && playing === sent.playing && Math.abs(st.positionMs - sent.at) < 3000 && (!playing || st.positionMs >= sent.at);
+      if (same) return;
+      sent = { id: st.track?.id ?? null, playing, at: st.positionMs };
+      car.setPlayback!(st.track ? { title: st.track.title, artist: st.track.artist, album: st.track.album, durationMs: st.durationMs || st.track.duration * 1000, positionMs: st.positionMs, playing } : null);
+    }) : undefined;
+    const unsubCommand = car?.onCommand?.((cmd, ms) => {
+      if (cmd === "play") void rt.player.play(); else if (cmd === "pause") void rt.player.pause();
+      else if (cmd === "next") void rt.player.next(); else if (cmd === "previous") void rt.player.previous();
+      else if (cmd === "seek" && ms != null) void rt.player.seek(ms);
+    });
+    return () => { off = true; unsubCar?.(); unsubSelect?.(); unsubState?.(); unsubCommand?.(); sub.remove(); unsubPrefs(); rt.sync.dispose(); rt.player.dispose(); };
   }, [rt]);
   return <Ctx.Provider value={rt}>{children}</Ctx.Provider>;
 }

@@ -68,6 +68,25 @@ export function filterTracks(tracks: MusicTrack[], q: string, limit = 200): Musi
   return out;
 }
 
+/**
+ * Artists and albums whose name matches every word of the query. Names that start with the query come first,
+ * then the rest alphabetically, so "beck" leads with Beck. Albums also match on the artist's name.
+ */
+export function searchGroups(tracks: MusicTrack[], q: string, limit = 12): { artists: ArtistGroup[]; albums: AlbumGroup[] } {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return { artists: [], albums: [] };
+  const needle = words.join(" ");
+  const pick = <T,>(list: T[], name: (x: T) => string, hay: (x: T) => string) => list
+    .filter((x) => { const h = hay(x).toLowerCase(); return words.every((w) => h.includes(w)); })
+    .sort((a, b) => Number(!name(a).toLowerCase().startsWith(needle)) - Number(!name(b).toLowerCase().startsWith(needle))
+      || name(a).localeCompare(name(b), undefined, { sensitivity: "base" }))
+    .slice(0, limit);
+  return {
+    artists: pick(groupArtists(tracks), (a) => a.artist, (a) => a.artist),
+    albums: pick(groupAlbums(tracks), (a) => a.album, (a) => a.album),
+  };
+}
+
 // Ported from the Flutter app (lib/src/home_data.dart).
 export function mostPlayedAlbums(history: ListeningEvent[], tracks: MusicTrack[], limit = 10) {
   const byId = new Map(tracks.map((t) => [t.id, t]));
@@ -93,11 +112,15 @@ export function smartPlaylists(history: ListeningEvent[], library: MusicTrack[],
   const recent = [...new Set([...history].reverse().map((e) => e.id))].flatMap((id) => byId.get(id) ?? []).slice(0, 50);
   const most = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 50).map(([id]) => byId.get(id)!);
   const forgotten = [...favorites].flatMap((id) => byId.get(id) ?? []).filter((t) => (last.get(t.id) ?? 0) < now - 30 * 86_400_000);
+  // Songs that were once on repeat and then went quiet: three or more plays, the last more than half a year ago.
+  const rediscover = [...counts].filter(([id, n]) => n >= 3 && (last.get(id) ?? 0) < now - 180 * 86_400_000)
+    .sort((a, b) => b[1] - a[1]).slice(0, 50).map(([id]) => byId.get(id)!);
   return [
     { id: "recently-played", title: "Recently played", description: "Your latest listening, in order", tracks: recent },
     { id: "most-played", title: "Most played", description: "The tracks you return to most", tracks: most },
     { id: "never-played", title: "Never played", description: "A fresh corner of your library", tracks: library.filter((t) => !counts.has(t.id)) },
     { id: "forgotten-favorites", title: "Forgotten favorites", description: "Favorites you have not played in 30 days", tracks: forgotten },
+    { id: "rediscover", title: "Rediscover", description: "Songs you once played a lot, not heard in six months", tracks: rediscover },
     { id: "short-and-sweet", title: "Short & sweet", description: "Tracks under three minutes", tracks: library.filter((t) => t.duration > 0 && t.duration <= 180) },
   ].filter((l) => l.tracks.length);
 }

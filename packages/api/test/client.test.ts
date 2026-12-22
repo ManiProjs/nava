@@ -93,3 +93,27 @@ test("songs keep their disc and track numbers", async () => {
   expect([a!.disc, a!.track]).toEqual([2, 3]);
   expect([b!.disc, b!.track]).toEqual([null, null]);
 });
+
+import { findLyrics, lyricsFromStructured } from "../src/lyrics";
+test("structured lyrics: a synced version wins and offset shifts the lines", () => {
+  const l = lyricsFromStructured([
+    { synced: false, line: [{ value: "plain" }] },
+    { synced: true, offset: -500, line: [{ start: 9000, value: "two" }, { start: 1000, value: "one" }] },
+  ]);
+  expect(l).toEqual({ synced: true, lines: [{ timeMs: 500, text: "one" }, { timeMs: 8500, text: "two" }] });
+  expect(lyricsFromStructured([{ synced: false, line: [{ value: "a" }, { value: "b" }] }])?.synced).toBe(false);
+  expect(lyricsFromStructured([{ synced: true, line: [{ start: 1, value: " " }] }])).toBeNull();
+  expect(lyricsFromStructured([])).toBeNull();
+});
+test("findLyrics asks the server first, falls back to LRCLIB, and remembers answers", async () => {
+  const t = { id: "s1", title: "T", artist: "A", album: "B", duration: 100 };
+  let hits = 0;
+  const lrclib = (async () => { hits++; return { ok: true, json: async () => ({ plainLyrics: "from lrclib" }) }; }) as unknown as typeof fetch;
+  const server = { getLyricsBySongId: async () => ({ synced: false, lines: [{ timeMs: null, text: "from server" }] }) };
+  expect((await findLyrics(t, server, { f: lrclib }))?.lines[0]!.text).toBe("from server"); expect(hits).toBe(0);
+  const t2 = { ...t, id: "s2" };
+  const broken = { getLyricsBySongId: async () => { throw new Error("no such call"); } };
+  expect((await findLyrics(t2, broken, { f: lrclib }))?.lines[0]!.text).toBe("from lrclib"); expect(hits).toBe(1);
+  await findLyrics(t2, broken, { f: lrclib }); expect(hits).toBe(1);
+  await findLyrics(t2, broken, { f: lrclib, refresh: true }); expect(hits).toBe(2);
+});
